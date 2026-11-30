@@ -1,85 +1,105 @@
 let rolActual = '';
-let nombreAlumnoActual = '';
-let db = null;
-let urlPdfTemporal = null;
-let cursoActualEditandoId = null;
-let tipoBloqueActual = null;
-let indiceBloqueEditando = null;
+let nombreActual = '';
+let carreras = [];
+let cursos = [];
+let bloquesActuales = [];
 
-// Estado de pestañas (carreras)
 let carreraActualId = null;
 let seccionActual = 'seccion-cursos';
 let carreraEditandoId = null;
+let cursoActualEditandoId = null;
+let tipoBloqueActual = null;
+let bloqueEditandoId = null;
 
-// Inicialización de IndexedDB para PDFs
-const solicitudDB = indexedDB.open('TeleAcademy_ArchivosDB', 1);
-solicitudDB.onupgradeneeded = e => e.target.result.createObjectStore('pdfs', { keyPath: 'id' });
-solicitudDB.onsuccess = e => db = e.target.result;
-
-let carreras = JSON.parse(localStorage.getItem('teleacademy_carreras')) || [
-    { id: 1, nombre: 'Telecomunicaciones' }
-];
-
-let cursos = JSON.parse(localStorage.getItem('teleacademy_cursos')) || [
-    { 
-        id: 101, 
-        carreraId: 1,
-        nombre: 'Sistemas Digitales I', 
-        horario: 'Lunes 08:00 - 10:00', 
-        profesor: 'Ing. Roberto Salazar', 
-        tienePdf: false, 
-        nombrePdf: '',
-        contenidoBloques: [
-            { tipo: 'heading', nivel: 'h1', texto: 'Introducción a Sistemas Digitales' },
-            { tipo: 'paragraph', texto: 'Bienvenido al curso. Aquí estudiaremos compuertas lógicas, álgebra de Boole y circuitos secuenciales.' }
-        ]
+// =========================================================
+// CARGA DE DATOS DESDE SUPABASE
+// =========================================================
+async function cargarCarreras() {
+    try {
+        carreras = await resolver(sb.from('carreras').select('*').order('id'));
+    } catch (error) {
+        avisarError(error);
     }
-];
-
-// Migración: los cursos antiguos (sin carrera) pasan a la primera pestaña
-if (carreras.length > 0) {
-    cursos.forEach(c => { if (!c.carreraId) c.carreraId = carreras[0].id; });
-}
-carreraActualId = carreras.length ? carreras[0].id : null;
-guardarDatos();
-
-// Evita que un texto con etiquetas se interprete como HTML
-function esc(texto) {
-    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function ingresarComo(rol, nombreAlumno = '') {
+async function cargarCursos() {
+    try {
+        cursos = await resolver(sb.from('cursos').select('*').order('id'));
+    } catch (error) {
+        avisarError(error);
+    }
+}
+
+async function cargarBloques(idCurso) {
+    try {
+        bloquesActuales = await resolver(sb.from('bloques').select('*').eq('curso_id', idCurso).order('orden'));
+    } catch (error) {
+        bloquesActuales = [];
+        avisarError(error);
+    }
+}
+
+// =========================================================
+// SESIÓN Y NAVEGACIÓN
+// =========================================================
+function guardarEstadoUI() {
+    if (!rolActual) return;
+    sessionStorage.setItem('teleacademy_ui', JSON.stringify({ carreraId: carreraActualId, seccion: seccionActual }));
+}
+
+function leerEstadoUI() {
+    try {
+        return JSON.parse(sessionStorage.getItem('teleacademy_ui'));
+    } catch {
+        return null;
+    }
+}
+
+async function ingresarComo(rol, nombre = '') {
     rolActual = rol;
-    nombreAlumnoActual = nombreAlumno;
+    nombreActual = nombre;
     document.getElementById('pantalla-inicio').classList.add('oculto');
     document.getElementById('panel-principal').classList.remove('oculto');
 
     const adminMode = rol === 'admin';
-    document.getElementById('etiqueta-rol').textContent = adminMode ? 'Modo: Administrativo' : `Estudiante: ${nombreAlumno}`;
+    document.getElementById('etiqueta-rol').textContent = adminMode ? 'Modo: Administrativo' : `Estudiante: ${nombre}`;
     document.getElementById('etiqueta-rol').style.backgroundColor = adminMode ? '#8a1423' : '#c02838';
 
-    configurarVistaProfesores(); // definido en profesores.js
-
-    if (adminMode) renderizarEstudiantesAdmin();
+    configurarVistaProfesores(); // profesores.js
     cerrarVisorPDF();
     cerrarEditorCurso();
 
-    // Al entrar, se abre la primera pestaña de carrera
-    carreraActualId = carreras.length ? carreras[0].id : null;
-    cambiarSeccion('seccion-cursos');
+    await Promise.all([
+        cargarCarreras(),
+        cargarCursos(),
+        cargarProfesores(),
+        adminMode ? cargarAlumnos() : Promise.resolve()
+    ]);
+    if (adminMode) renderizarEstudiantesAdmin();
+
+    // Recupera dónde estabas (para F5)
+    const ui = leerEstadoUI();
+    carreraActualId = (ui && carreras.some(c => c.id === ui.carreraId)) ? ui.carreraId : (carreras[0]?.id ?? null);
+    let seccion = ui?.seccion || 'seccion-cursos';
+    if (seccion === 'seccion-estudiantes' && !adminMode) seccion = 'seccion-cursos';
+
+    cambiarSeccion(seccion);
     actualizarInterfaz();
 }
 
-function cerrarSesion() {
-    sessionStorage.removeItem('teleacademy_sesion');
-    nombreAlumnoActual = '';
+async function cerrarSesion() {
+    await sb.auth.signOut();
+    sessionStorage.removeItem('teleacademy_ui');
     rolActual = '';
+    nombreActual = '';
+    usuarioActualId = null;
     cerrarVisorPDF();
     cerrarEditorCurso();
     cerrarModalCarrera();
     cerrarModalBloque();
     document.getElementById('panel-principal').classList.add('oculto');
     document.getElementById('pantalla-inicio').classList.remove('oculto');
+    mostrarLogin();
 }
 
 function cambiarSeccion(idSeccion) {
@@ -90,7 +110,7 @@ function cambiarSeccion(idSeccion) {
     cerrarEditorCurso();
     cerrarVisorPDF();
     renderizarPestanas();
-    guardarSesion();
+    guardarEstadoUI();
 }
 
 // =========================================================
@@ -114,7 +134,7 @@ function renderizarPestanas() {
     html += `<li><a href="#" class="${seccionActual === 'seccion-profesores' ? 'activo' : ''}" onclick="cambiarSeccion('seccion-profesores'); return false;">Plana Docente</a></li>`;
 
     if (admin) {
-        html += `<li><a href="#" class="${seccionActual === 'seccion-estudiantes' ? 'activo' : ''}" onclick="cambiarSeccion('seccion-estudiantes'); return false;">Gestión de Alumnos</a></li>`;
+        html += `<li><a href="#" class="${seccionActual === 'seccion-estudiantes' ? 'activo' : ''}" onclick="cambiarSeccion('seccion-estudiantes'); return false;">Gestión de Cuentas</a></li>`;
     }
 
     ul.innerHTML = html;
@@ -144,30 +164,27 @@ function cerrarModalCarrera() {
     carreraEditandoId = null;
 }
 
-function guardarCarrera(e) {
+async function guardarCarrera(e) {
     e.preventDefault();
     if (rolActual !== 'admin') return;
 
     const nombre = document.getElementById('input-nombre-carrera').value.trim();
     if (!nombre) return;
 
-    const repetido = carreras.some(c => c.nombre.toLowerCase() === nombre.toLowerCase() && c.id !== carreraEditandoId);
-    if (repetido) {
-        alert('Ya existe una pestaña con ese nombre.');
-        return;
+    try {
+        if (carreraEditandoId !== null) {
+            await resolver(sb.from('carreras').update({ nombre }).eq('id', carreraEditandoId));
+        } else {
+            const nueva = await resolver(sb.from('carreras').insert({ nombre }).select().single());
+            carreraActualId = nueva.id;
+        }
+    } catch (error) {
+        if (error.code === '23505') return alert('Ya existe una pestaña con ese nombre.');
+        return avisarError(error);
     }
 
-    if (carreraEditandoId !== null) {
-        const carrera = carreras.find(c => c.id === carreraEditandoId);
-        if (carrera) carrera.nombre = nombre;
-    } else {
-        const nueva = { id: Date.now(), nombre };
-        carreras.push(nueva);
-        carreraActualId = nueva.id;
-    }
-
-    guardarDatos();
     cerrarModalCarrera();
+    await cargarCarreras();
     cambiarSeccion('seccion-cursos');
     actualizarInterfaz();
 }
@@ -180,29 +197,35 @@ function eliminarCarreraActual() {
     if (carreraActualId !== null) eliminarCarrera(carreraActualId);
 }
 
-function eliminarCarrera(id) {
+async function eliminarCarrera(id) {
     if (rolActual !== 'admin') return;
     const carrera = carreras.find(c => c.id === id);
     if (!carrera) return;
 
-    const cursosDeCarrera = cursos.filter(c => c.carreraId === id);
+    const cursosDeCarrera = cursos.filter(c => c.carrera_id === id);
     const aviso = cursosDeCarrera.length > 0
         ? `¿Eliminar la pestaña "${carrera.nombre}"? También se eliminarán sus ${cursosDeCarrera.length} curso(s) con sus PDFs y contenido.`
         : `¿Eliminar la pestaña "${carrera.nombre}"?`;
     if (!confirm(aviso)) return;
 
-    if (db) {
-        const almacen = db.transaction(['pdfs'], 'readwrite').objectStore('pdfs');
-        cursosDeCarrera.forEach(c => almacen.delete(c.id));
+    try {
+        // Rutas de archivos a borrar de Storage
+        const idsCursos = cursosDeCarrera.map(c => c.id);
+        let imagenes = [];
+        if (idsCursos.length) {
+            const filas = await resolver(sb.from('bloques').select('imagen').in('curso_id', idsCursos).eq('tipo', 'image'));
+            imagenes = filas.map(f => f.imagen);
+        }
+
+        await resolver(sb.from('carreras').delete().eq('id', id)); // borra cursos y bloques en cascada
+        await borrarArchivos('pdfs', cursosDeCarrera.map(c => c.pdf_ruta));
+        await borrarArchivos('imagenes', imagenes);
+    } catch (error) {
+        return avisarError(error);
     }
 
-    cursos = cursos.filter(c => c.carreraId !== id);
-    carreras = carreras.filter(c => c.id !== id);
-    carreraActualId = carreras.length ? carreras[0].id : null;
-
-    guardarDatos();
-    cerrarVisorPDF();
-    cerrarEditorCurso();
+    await Promise.all([cargarCarreras(), cargarCursos()]);
+    carreraActualId = carreras[0]?.id ?? null;
     cambiarSeccion('seccion-cursos');
     actualizarInterfaz();
 }
@@ -210,13 +233,10 @@ function eliminarCarrera(id) {
 // =========================================================
 // GESTIÓN DE CURSOS
 // =========================================================
-function agregarCurso(e) {
+async function agregarCurso(e) {
     e.preventDefault();
     if (rolActual !== 'admin') return;
-    if (carreraActualId === null) {
-        alert('Primero crea una pestaña de carrera.');
-        return;
-    }
+    if (carreraActualId === null) return alert('Primero crea una pestaña de carrera.');
 
     const nombre = document.getElementById('nombre-curso').value.trim();
     const horario = document.getElementById('horario-curso').value.trim();
@@ -225,46 +245,58 @@ function agregarCurso(e) {
 
     if (!nombre || !horario || !profesor || !archivoPdf) return;
 
-    const idCurso = Date.now();
-    if (db) {
-        db.transaction(['pdfs'], 'readwrite').objectStore('pdfs').put({ id: idCurso, archivo: archivoPdf, nombreArchivo: archivoPdf.name });
+    let ruta = null;
+    let curso = null;
+    try {
+        ruta = await subirArchivo('pdfs', archivoPdf);
+        curso = await resolver(sb.from('cursos').insert({
+            carrera_id: carreraActualId, nombre, horario, profesor,
+            pdf_ruta: ruta, pdf_nombre: archivoPdf.name
+        }).select().single());
+    } catch (error) {
+        if (ruta && !curso) await borrarArchivos('pdfs', [ruta]);
+        return avisarError(error);
     }
 
-    cursos.push({ 
-        id: idCurso, 
-        carreraId: carreraActualId,
-        nombre, 
-        horario, 
-        profesor, 
-        tienePdf: true, 
-        nombrePdf: archivoPdf.name,
-        contenidoBloques: [
-            { tipo: 'heading', nivel: 'h1', texto: `Bienvenido a ${nombre}` },
-            { tipo: 'paragraph', texto: 'Consulta los temas de estudio y recursos multimedia disponibles.' }
-        ]
-    });
-    guardarDatos();
+    try {
+        await resolver(sb.from('bloques').insert([
+            { curso_id: curso.id, orden: 1, tipo: 'heading', nivel: 'h1', texto: `Bienvenido a ${nombre}` },
+            { curso_id: curso.id, orden: 2, tipo: 'paragraph', texto: 'Consulta los temas de estudio y recursos multimedia disponibles.' }
+        ]));
+    } catch (error) {
+        avisarError(error);
+    }
+
     document.getElementById('form-curso').reset();
+    await cargarCursos();
     actualizarInterfaz();
 }
 
-function eliminarCurso(id) {
+async function eliminarCurso(id) {
     if (rolActual !== 'admin') return;
-    cursos = cursos.filter(c => c.id !== id);
-    guardarDatos();
+    const curso = cursos.find(c => c.id === id);
+    if (!curso) return;
+    if (!confirm(`¿Eliminar el curso "${curso.nombre}" con su PDF y contenido?`)) return;
 
-    if (db) {
-        db.transaction(['pdfs'], 'readwrite').objectStore('pdfs').delete(id);
+    try {
+        const filas = await resolver(sb.from('bloques').select('imagen').eq('curso_id', id).eq('tipo', 'image'));
+        await resolver(sb.from('cursos').delete().eq('id', id)); // los bloques se borran en cascada
+        await borrarArchivos('pdfs', [curso.pdf_ruta]);
+        await borrarArchivos('imagenes', filas.map(f => f.imagen));
+    } catch (error) {
+        return avisarError(error);
     }
+
     cerrarVisorPDF();
     cerrarEditorCurso();
+    await cargarCursos();
     actualizarInterfaz();
 }
 
 // =========================================================
 // 🚀 EDITOR DINÁMICO DE CONTENIDO (H1, H2, H3, PÁRRAFOS, IMÁGENES, EDICIÓN Y ELIMINACIÓN)
 // =========================================================
-function abrirEditorCurso(idCurso) {
+async function abrirEditorCurso(idCurso) {
     const curso = cursos.find(c => c.id === idCurso);
     if (!curso) return;
 
@@ -275,7 +307,8 @@ function abrirEditorCurso(idCurso) {
     document.getElementById('panel-controles-admin').classList.toggle('oculto', !adminMode);
     document.getElementById('etiqueta-modo-editor').textContent = adminMode ? 'MODO ADMINISTRADOR (CREAR / EDITAR)' : 'MODO ESTUDIANTE (MATERIAL DE ESTUDIO)';
 
-    renderizarBloquesContenido(curso);
+    await cargarBloques(idCurso);
+    renderizarBloquesContenido();
 
     document.getElementById('contenedor-visor-pdf').classList.add('oculto');
     document.getElementById('contenedor-editor-curso').classList.remove('oculto');
@@ -285,54 +318,51 @@ function abrirEditorCurso(idCurso) {
 function cerrarEditorCurso() {
     document.getElementById('contenedor-editor-curso').classList.add('oculto');
     cursoActualEditandoId = null;
+    bloquesActuales = [];
 }
 
-function renderizarBloquesContenido(curso) {
+function renderizarBloquesContenido() {
     const lienzo = document.getElementById('lienzo-contenido-curso');
-    lienzo.innerHTML = '';
 
-    if (!curso.contenidoBloques || curso.contenidoBloques.length === 0) {
+    if (bloquesActuales.length === 0) {
         lienzo.innerHTML = '<p style="color: #777; font-style: italic;">Aún no hay contenido estructurado para este curso.</p>';
         return;
     }
 
     const adminMode = rolActual === 'admin';
 
-    curso.contenidoBloques.forEach((bloque, index) => {
+    lienzo.innerHTML = bloquesActuales.map(bloque => {
         let contenidoHtml = '';
 
         if (bloque.tipo === 'heading') {
-            const nivel = bloque.nivel || 'h3';
+            const nivel = ['h1', 'h2', 'h3'].includes(bloque.nivel) ? bloque.nivel : 'h3';
             contenidoHtml = `<${nivel} class="bloque-render-${nivel}">${esc(bloque.texto)}</${nivel}>`;
         } else if (bloque.tipo === 'paragraph') {
             contenidoHtml = `<p class="bloque-render-paragraph">${esc(bloque.texto)}</p>`;
         } else if (bloque.tipo === 'image') {
             contenidoHtml = `
                 <div class="bloque-render-image-container">
-                    <img src="${bloque.url}" alt="Imagen de estudio" class="bloque-render-image">
+                    <img src="${esc(urlImagen(bloque.imagen))}" alt="Imagen de estudio" class="bloque-render-image">
                 </div>`;
         }
 
-        if (adminMode) {
-            lienzo.innerHTML += `
-                <div class="bloque-item-admin">
-                    <div class="barra-acciones-bloque">
-                        ${bloque.tipo !== 'image' ? `<button type="button" class="boton-accion-bloq editar" onclick="editarBloque(${index})">Editar</button>` : ''}
-                        <button type="button" class="boton-accion-bloq eliminar" onclick="eliminarBloque(${index})">Eliminar</button>
-                    </div>
-                    ${contenidoHtml}
-                </div>`;
-        } else {
-            lienzo.innerHTML += contenidoHtml;
-        }
-    });
+        if (!adminMode) return contenidoHtml;
+
+        return `
+            <div class="bloque-item-admin">
+                <div class="barra-acciones-bloque">
+                    ${bloque.tipo !== 'image' ? `<button type="button" class="boton-accion-bloq editar" onclick="editarBloque(${bloque.id})">Editar</button>` : ''}
+                    <button type="button" class="boton-accion-bloq eliminar" onclick="eliminarBloque(${bloque.id})">Eliminar</button>
+                </div>
+                ${contenidoHtml}
+            </div>`;
+    }).join('');
 }
 
-function abrirModalBloque(tipo, indice = null) {
+function abrirModalBloque(tipo, bloqueId = null) {
     tipoBloqueActual = tipo;
-    indiceBloqueEditando = indice;
+    bloqueEditandoId = bloqueId;
 
-    const modal = document.getElementById('modal-bloque');
     const campoSelectNivel = document.getElementById('campo-select-nivel');
     const campoTexto = document.getElementById('campo-texto-bloque');
     const campoImagen = document.getElementById('campo-imagen-bloque');
@@ -340,30 +370,27 @@ function abrirModalBloque(tipo, indice = null) {
     const labelInput = document.getElementById('label-input-bloque');
 
     document.getElementById('form-agregar-bloque').reset();
-
-    const curso = cursos.find(c => c.id === cursoActualEditandoId);
+    const bloque = bloqueId !== null ? bloquesActuales.find(b => b.id === bloqueId) : null;
 
     if (tipo === 'heading') {
-        tituloModal.textContent = indice !== null ? 'Editar Encabezado' : 'Agregar Encabezado';
+        tituloModal.textContent = bloque ? 'Editar Encabezado' : 'Agregar Encabezado';
         labelInput.textContent = 'Texto del Encabezado:';
         campoSelectNivel.classList.remove('oculto');
         campoTexto.classList.remove('oculto');
         campoImagen.classList.add('oculto');
 
-        if (indice !== null && curso.contenidoBloques[indice]) {
-            document.getElementById('select-nivel-heading').value = curso.contenidoBloques[indice].nivel || 'h3';
-            document.getElementById('input-contenido-bloque').value = curso.contenidoBloques[indice].texto;
+        if (bloque) {
+            document.getElementById('select-nivel-heading').value = bloque.nivel || 'h3';
+            document.getElementById('input-contenido-bloque').value = bloque.texto;
         }
     } else if (tipo === 'paragraph') {
-        tituloModal.textContent = indice !== null ? 'Editar Párrafo' : 'Agregar Párrafo';
+        tituloModal.textContent = bloque ? 'Editar Párrafo' : 'Agregar Párrafo';
         labelInput.textContent = 'Texto del Párrafo:';
         campoSelectNivel.classList.add('oculto');
         campoTexto.classList.remove('oculto');
         campoImagen.classList.add('oculto');
 
-        if (indice !== null && curso.contenidoBloques[indice]) {
-            document.getElementById('input-contenido-bloque').value = curso.contenidoBloques[indice].texto;
-        }
+        if (bloque) document.getElementById('input-contenido-bloque').value = bloque.texto;
     } else if (tipo === 'image') {
         tituloModal.textContent = 'Agregar Imagen Ilustrativa';
         campoSelectNivel.classList.add('oculto');
@@ -371,136 +398,110 @@ function abrirModalBloque(tipo, indice = null) {
         campoImagen.classList.remove('oculto');
     }
 
-    modal.classList.remove('oculto');
+    document.getElementById('modal-bloque').classList.remove('oculto');
 }
 
 function cerrarModalBloque() {
     document.getElementById('modal-bloque').classList.add('oculto');
     tipoBloqueActual = null;
-    indiceBloqueEditando = null;
+    bloqueEditandoId = null;
 }
 
-function guardarBloqueContenido(e) {
+async function guardarBloqueContenido(e) {
     e.preventDefault();
-    const curso = cursos.find(c => c.id === cursoActualEditandoId);
-    if (!curso) return;
+    if (rolActual !== 'admin' || cursoActualEditandoId === null) return;
 
-    if (!curso.contenidoBloques) curso.contenidoBloques = [];
+    const siguienteOrden = bloquesActuales.reduce((max, b) => Math.max(max, b.orden), 0) + 1;
 
-    if (tipoBloqueActual === 'heading') {
-        const nivel = document.getElementById('select-nivel-heading').value;
-        const texto = document.getElementById('input-contenido-bloque').value.trim();
-        if (!texto) return;
+    try {
+        if (tipoBloqueActual === 'image') {
+            const archivo = document.getElementById('input-imagen-bloque').files[0];
+            if (!archivo) return;
 
-        if (indiceBloqueEditando !== null) {
-            curso.contenidoBloques[indiceBloqueEditando] = { tipo: 'heading', nivel, texto };
+            const ruta = await subirArchivo('imagenes', archivo);
+            try {
+                await resolver(sb.from('bloques').insert({ curso_id: cursoActualEditandoId, orden: siguienteOrden, tipo: 'image', imagen: ruta }));
+            } catch (error) {
+                await borrarArchivos('imagenes', [ruta]);
+                throw error;
+            }
         } else {
-            curso.contenidoBloques.push({ tipo: 'heading', nivel, texto });
+            const texto = document.getElementById('input-contenido-bloque').value.trim();
+            if (!texto) return;
+            const nivel = tipoBloqueActual === 'heading' ? document.getElementById('select-nivel-heading').value : null;
+
+            if (bloqueEditandoId !== null) {
+                await resolver(sb.from('bloques').update({ texto, nivel }).eq('id', bloqueEditandoId));
+            } else {
+                await resolver(sb.from('bloques').insert({ curso_id: cursoActualEditandoId, orden: siguienteOrden, tipo: tipoBloqueActual, nivel, texto }));
+            }
         }
-
-        guardarDatos();
-        cerrarModalBloque();
-        renderizarBloquesContenido(curso);
-    } else if (tipoBloqueActual === 'paragraph') {
-        const texto = document.getElementById('input-contenido-bloque').value.trim();
-        if (!texto) return;
-
-        if (indiceBloqueEditando !== null) {
-            curso.contenidoBloques[indiceBloqueEditando] = { tipo: 'paragraph', texto };
-        } else {
-            curso.contenidoBloques.push({ tipo: 'paragraph', texto });
-        }
-
-        guardarDatos();
-        cerrarModalBloque();
-        renderizarBloquesContenido(curso);
-    } else if (tipoBloqueActual === 'image') {
-        const inputArchivoImg = document.getElementById('input-imagen-bloque');
-        if (inputArchivoImg.files.length === 0) return;
-
-        const archivo = inputArchivoImg.files[0];
-        const lector = new FileReader();
-        lector.onload = ev => {
-            curso.contenidoBloques.push({ tipo: 'image', url: ev.target.result });
-            guardarDatos();
-            cerrarModalBloque();
-            renderizarBloquesContenido(curso);
-        };
-        lector.readAsDataURL(archivo);
+    } catch (error) {
+        return avisarError(error);
     }
+
+    cerrarModalBloque();
+    await cargarBloques(cursoActualEditandoId);
+    renderizarBloquesContenido();
 }
 
-function editarBloque(index) {
-    const curso = cursos.find(c => c.id === cursoActualEditandoId);
-    if (!curso || !curso.contenidoBloques[index]) return;
-
-    const bloque = curso.contenidoBloques[index];
-    abrirModalBloque(bloque.tipo, index);
+function editarBloque(id) {
+    const bloque = bloquesActuales.find(b => b.id === id);
+    if (bloque) abrirModalBloque(bloque.tipo, id);
 }
 
-function eliminarBloque(index) {
+async function eliminarBloque(id) {
+    if (rolActual !== 'admin') return;
     if (!confirm('¿Estás seguro de eliminar este elemento?')) return;
-    const curso = cursos.find(c => c.id === cursoActualEditandoId);
-    if (!curso) return;
+    const bloque = bloquesActuales.find(b => b.id === id);
 
-    curso.contenidoBloques.splice(index, 1);
-    guardarDatos();
-    renderizarBloquesContenido(curso);
+    try {
+        await resolver(sb.from('bloques').delete().eq('id', id));
+        if (bloque?.imagen) await borrarArchivos('imagenes', [bloque.imagen]);
+    } catch (error) {
+        return avisarError(error);
+    }
+
+    await cargarBloques(cursoActualEditandoId);
+    renderizarBloquesContenido();
 }
 
 // =========================================================
-// VISOR DE PDF GUÍA
+// VISOR DE PDF GUÍA (URL firmada temporal: el bucket es privado)
 // =========================================================
-function verPdfCurso(idCurso) {
-    if (!db) return alert('El sistema de archivos está cargando.');
+async function verPdfCurso(idCurso) {
     const curso = cursos.find(c => c.id === idCurso);
-    const nombreCurso = curso ? curso.nombre : 'Curso';
+    if (!curso || !curso.pdf_ruta) return alert('Este curso no tiene PDF.');
 
-    db.transaction(['pdfs'], 'readonly').objectStore('pdfs').get(idCurso).onsuccess = e => {
-        const resultado = e.target.result;
-        if (resultado?.archivo) {
-            if (urlPdfTemporal) URL.revokeObjectURL(urlPdfTemporal);
-            urlPdfTemporal = URL.createObjectURL(resultado.archivo);
+    const { data, error } = await sb.storage.from('pdfs').createSignedUrl(curso.pdf_ruta, 3600);
+    if (error) return avisarError(error);
 
-            document.getElementById('titulo-pdf-actual').textContent = `${nombreCurso} — (${resultado.nombreArchivo})`;
-            document.getElementById('iframe-pdf').src = urlPdfTemporal;
-            
-            cerrarEditorCurso();
-            const visor = document.getElementById('contenedor-visor-pdf');
-            visor.classList.remove('oculto');
-            visor.scrollIntoView({ behavior: 'smooth' });
-        } else {
-            alert('No se encontró el archivo PDF adjunto.');
-        }
-    };
+    document.getElementById('titulo-pdf-actual').textContent = `${curso.nombre} — (${curso.pdf_nombre})`;
+    document.getElementById('iframe-pdf').src = data.signedUrl;
+
+    cerrarEditorCurso();
+    const visor = document.getElementById('contenedor-visor-pdf');
+    visor.classList.remove('oculto');
+    visor.scrollIntoView({ behavior: 'smooth' });
 }
 
 function cerrarVisorPDF() {
     document.getElementById('contenedor-visor-pdf').classList.add('oculto');
     document.getElementById('iframe-pdf').src = '';
-    if (urlPdfTemporal) {
-        URL.revokeObjectURL(urlPdfTemporal);
-        urlPdfTemporal = null;
-    }
 }
 
 // =========================================================
-// RENDERIZADO GENERAL Y PERSISTENCIA DE DATOS
+// RENDERIZADO GENERAL
 // =========================================================
-function guardarDatos() {
-    localStorage.setItem('teleacademy_cursos', JSON.stringify(cursos));
-    localStorage.setItem('teleacademy_carreras', JSON.stringify(carreras));
-}
-
 function actualizarInterfaz() {
-    guardarSesion();
+    guardarEstadoUI();
 
     const adminMode = rolActual === 'admin';
     const carrera = carreras.find(c => c.id === carreraActualId) || null;
 
     renderizarPestanas();
 
-    // Profesores (funciones definidas en profesores.js)
+    // Profesores (profesores.js)
     llenarSelectProfesores();
     renderizarProfesores();
 
@@ -519,7 +520,7 @@ function actualizarInterfaz() {
     const tbodyCursos = document.getElementById('lista-cursos');
     document.querySelectorAll('.col-admin').forEach(el => el.classList.toggle('oculto', !adminMode));
 
-    const cursosVisibles = cursos.filter(c => c.carreraId === carreraActualId);
+    const cursosVisibles = cursos.filter(c => c.carrera_id === carreraActualId);
     const columnas = adminMode ? 5 : 4;
 
     if (!carrera) {
@@ -527,13 +528,14 @@ function actualizarInterfaz() {
     } else if (cursosVisibles.length === 0) {
         tbodyCursos.innerHTML = `<tr><td colspan="${columnas}">No hay cursos registrados en esta carrera.</td></tr>`;
     } else {
-        tbodyCursos.innerHTML = '';
-        cursosVisibles.forEach(c => {
-            const botonPdf = c.tienePdf ? `<button type="button" class="boton-ver-pdf" onclick="verPdfCurso(${c.id})">📄 Ver Guía PDF</button>` : `<span class="sin-pdf">Sin PDF</span>`;
+        tbodyCursos.innerHTML = cursosVisibles.map(c => {
+            const botonPdf = c.pdf_ruta
+                ? `<button type="button" class="boton-ver-pdf" onclick="verPdfCurso(${c.id})">📄 Ver Guía PDF</button>`
+                : `<span class="sin-pdf">Sin PDF</span>`;
             const botonContenido = `<button type="button" class="boton-editar-curso" onclick="abrirEditorCurso(${c.id})">${adminMode ? '✏️ Editar Contenido' : '📖 Ver Contenido'}</button>`;
             const botonEliminar = adminMode ? `<button type="button" class="boton-eliminar" onclick="eliminarCurso(${c.id})">Eliminar</button>` : '';
 
-            tbodyCursos.innerHTML += `
+            return `
                 <tr>
                     <td><strong>${esc(c.nombre)}</strong></td>
                     <td>${esc(c.horario)}</td>
@@ -546,43 +548,11 @@ function actualizarInterfaz() {
                     </td>
                     ${adminMode ? `<td>${botonEliminar}</td>` : ''}
                 </tr>`;
-        });
+        }).join('');
     }
 }
 
 // =========================================================
-// PERSISTENCIA DE SESIÓN (sobrevive a F5)
+// ARRANQUE: si ya hay sesión (por ejemplo tras F5), entra directo
 // =========================================================
-function guardarSesion() {
-    if (!rolActual) return;
-    sessionStorage.setItem('teleacademy_sesion', JSON.stringify({
-        rol: rolActual,
-        nombreAlumno: nombreAlumnoActual,
-        carreraId: carreraActualId,
-        seccion: seccionActual
-    }));
-}
-
-function restaurarSesion() {
-    let datos = null;
-    try {
-        datos = JSON.parse(sessionStorage.getItem('teleacademy_sesion'));
-    } catch (e) {
-        datos = null;
-    }
-    if (!datos || !datos.rol) return;
-
-    ingresarComo(datos.rol, datos.nombreAlumno || '');
-
-    if (datos.carreraId !== null && carreras.some(c => c.id === datos.carreraId)) {
-        carreraActualId = datos.carreraId;
-    }
-
-    let seccion = datos.seccion || 'seccion-cursos';
-    if (seccion === 'seccion-estudiantes' && datos.rol !== 'admin') seccion = 'seccion-cursos';
-
-    cambiarSeccion(seccion);
-    actualizarInterfaz();
-}
-
-restaurarSesion();
+entrarConSesionActual();
