@@ -2,7 +2,7 @@
 // CONFIGURACIÓN DE SUPABASE Y UTILIDADES COMPARTIDAS
 // =========================================================
 const SUPABASE_URL = 'https://qsienppnheouzjecxzwb.supabase.co'; // verifica que coincida con Project Settings → API
-const SUPABASE_KEY = 'PEGA_AQUI_TU_CLAVE_ANON_O_PUBLISHABLE';
+const SUPABASE_KEY = 'sb_publishable_yEyLXwGBSeET2-ymd905jQ_UZRbR41m';
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
