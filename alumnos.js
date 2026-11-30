@@ -1,70 +1,75 @@
 // =========================================================
-// MÓDULO DE ALUMNOS
-// Cuentas de estudiantes: datos, registro, baja y tabla admin
+// MÓDULO DE ALUMNOS / CUENTAS (solo lo ve el administrador)
+// Los alumnos se registran solos desde la pantalla de inicio
 // =========================================================
 
-const CLAVE_ALUMNOS = 'teleacademy_cuentas_estudiantes';
+let listaAlumnos = [];
 
-let listaEstudiantes = JSON.parse(localStorage.getItem(CLAVE_ALUMNOS)) || [
-    { id: 1, nombre: 'Estudiante de Prueba', usuario: 'estudiante1', password: '123' }
-];
-
-function guardarAlumnos() {
-    localStorage.setItem(CLAVE_ALUMNOS, JSON.stringify(listaEstudiantes));
-}
-
-// Devuelve el alumno que coincide con usuario y contraseña (o undefined)
-function buscarAlumno(usuario, password) {
-    return listaEstudiantes.find(e => e.usuario === usuario && e.password === password);
-}
-
-function crearCuentaEstudiante(evento) {
-    evento.preventDefault();
-    if (rolActual !== 'admin') return;
-
-    const nombre = document.getElementById('nombre-alumno').value.trim();
-    const usuario = document.getElementById('nuevo-usuario-estudiante').value.trim();
-    const password = document.getElementById('nuevo-password-estudiante').value.trim();
-
-    if (!nombre || !usuario || !password) return;
-
-    if (usuario === ADMIN_USUARIO || listaEstudiantes.some(e => e.usuario === usuario)) {
-        alert('El usuario ya existe.');
-        return;
+async function cargarAlumnos() {
+    try {
+        listaAlumnos = await resolver(sb.from('perfiles').select('id, nombre, email, rol').order('nombre'));
+    } catch (error) {
+        avisarError(error);
     }
-
-    listaEstudiantes.push({ id: Date.now(), nombre, usuario, password });
-    guardarAlumnos();
-    document.getElementById('form-crear-estudiante').reset();
-    renderizarEstudiantesAdmin();
-    alert(`Cuenta creada para ${nombre}.`);
 }
 
-function eliminarCuentaEstudiante(id) {
-    if (rolActual !== 'admin') return;
-    const alumno = listaEstudiantes.find(e => e.id === id);
+async function cambiarRolAlumno(id, nuevoRol) {
+    if (rolActual !== 'admin' || id === usuarioActualId) return;
+    const alumno = listaAlumnos.find(a => a.id === id);
     if (!alumno) return;
-    if (!confirm(`¿Eliminar la cuenta de "${alumno.nombre}"?`)) return;
 
-    listaEstudiantes = listaEstudiantes.filter(e => e.id !== id);
-    guardarAlumnos();
-    renderizarEstudiantesAdmin();
+    const accion = nuevoRol === 'admin' ? 'dar permisos de administrador a' : 'quitar permisos de administrador a';
+    if (!confirm(`¿Seguro que quieres ${accion} "${alumno.nombre}"?`)) return;
+
+    try {
+        await resolver(sb.from('perfiles').update({ rol: nuevoRol }).eq('id', id));
+        await cargarAlumnos();
+        renderizarEstudiantesAdmin();
+    } catch (error) {
+        avisarError(error);
+    }
+}
+
+async function eliminarCuentaEstudiante(id) {
+    if (rolActual !== 'admin' || id === usuarioActualId) return;
+    const alumno = listaAlumnos.find(a => a.id === id);
+    if (!alumno) return;
+    if (!confirm(`¿Eliminar la cuenta de "${alumno.nombre}"? Esta acción no se puede deshacer.`)) return;
+
+    try {
+        await resolver(sb.rpc('eliminar_usuario', { uid: id }));
+        await cargarAlumnos();
+        renderizarEstudiantesAdmin();
+    } catch (error) {
+        avisarError(error);
+    }
 }
 
 function renderizarEstudiantesAdmin() {
     const tbody = document.getElementById('lista-estudiantes');
     if (!tbody) return;
 
-    if (listaEstudiantes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4">No hay alumnos registrados.</td></tr>';
+    if (listaAlumnos.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4">No hay cuentas registradas.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = listaEstudiantes.map(est => `
-        <tr>
-            <td><strong>${esc(est.nombre)}</strong></td>
-            <td>${esc(est.usuario)}</td>
-            <td><code>${esc(est.password)}</code></td>
-            <td><button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${est.id})">Eliminar</button></td>
-        </tr>`).join('');
+    tbody.innerHTML = listaAlumnos.map(a => {
+        const esYo = a.id === usuarioActualId;
+        const acciones = esYo
+            ? '<span class="sin-pdf">(tu cuenta)</span>'
+            : `<div class="grupo-botones-tabla">
+                   <button type="button" class="boton-editar-curso" onclick="cambiarRolAlumno('${a.id}', '${a.rol === 'admin' ? 'estudiante' : 'admin'}')">
+                       ${a.rol === 'admin' ? 'Quitar admin' : 'Hacer admin'}
+                   </button>
+                   <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante('${a.id}')">Eliminar</button>
+               </div>`;
+        return `
+            <tr>
+                <td><strong>${esc(a.nombre)}</strong></td>
+                <td>${esc(a.email)}</td>
+                <td><span class="etiqueta-rol-tabla ${a.rol}">${a.rol === 'admin' ? 'Administrador' : 'Estudiante'}</span></td>
+                <td>${acciones}</td>
+            </tr>`;
+    }).join('');
 }
