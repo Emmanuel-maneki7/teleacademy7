@@ -8,24 +8,45 @@
 </head>
 <body>
 
-    <!-- PANTALLA DE ACCESO (LOGIN) -->
+    <!-- PANTALLA DE ACCESO (LOGIN / REGISTRO) -->
     <div id="pantalla-inicio" class="contenedor-inicio">
         <div class="caja-login">
             <img src="images/logo1.jpg" alt="Logo TeleAcademy" class="logo-principal logo-cuadrado">
             <h1>TeleAcademy</h1>
             <p class="subtitulo">Sistema de Gestión Académica en Telecomunicaciones</p>
-            
+
+            <div id="mensaje-login" class="oculto"></div>
+
+            <!-- Iniciar sesión -->
             <form id="form-login" onsubmit="procesarLogin(event)">
                 <div class="campo-login">
-                    <label for="usuario-login">Usuario:</label>
-                    <input type="text" id="usuario-login" placeholder="Ingresa tu usuario" required>
+                    <label for="correo-login">Correo:</label>
+                    <input type="email" id="correo-login" placeholder="tucorreo@ejemplo.com" required>
                 </div>
                 <div class="campo-login">
                     <label for="password-login">Contraseña:</label>
                     <input type="password" id="password-login" placeholder="Ingresa tu contraseña" required>
                 </div>
-                <div id="mensaje-error" class="error-login oculto"></div>
-                <button type="submit" class="boton-ingresar">Iniciar Sesión</button>
+                <button type="submit" id="boton-login" class="boton-ingresar">Iniciar Sesión</button>
+                <p class="enlace-alternar">¿Eres alumno nuevo? <a href="#" onclick="mostrarRegistro(); return false;">Crear cuenta</a></p>
+            </form>
+
+            <!-- Registro de estudiante -->
+            <form id="form-registro" class="oculto" onsubmit="procesarRegistro(event)">
+                <div class="campo-login">
+                    <label for="nombre-registro">Nombre completo:</label>
+                    <input type="text" id="nombre-registro" placeholder="Ej. Juan Pérez" required>
+                </div>
+                <div class="campo-login">
+                    <label for="correo-registro">Correo:</label>
+                    <input type="email" id="correo-registro" placeholder="tucorreo@ejemplo.com" required>
+                </div>
+                <div class="campo-login">
+                    <label for="password-registro">Contraseña (mínimo 6 caracteres):</label>
+                    <input type="password" id="password-registro" placeholder="Crea una contraseña" minlength="6" required>
+                </div>
+                <button type="submit" id="boton-registro" class="boton-ingresar">Crear Cuenta</button>
+                <p class="enlace-alternar">¿Ya tienes cuenta? <a href="#" onclick="mostrarLogin(); return false;">Iniciar sesión</a></p>
             </form>
         </div>
     </div>
@@ -55,7 +76,6 @@
                 <h3 id="titulo-seccion-cursos">Catálogo y Contenido Académico</h3>
                 <p id="desc-seccion-cursos" class="descripcion-seccion">Consulta las materias programadas y accede al material de estudio.</p>
 
-                <!-- Barra para gestionar la pestaña actual (solo admin) -->
                 <div id="barra-carrera-admin" class="barra-carrera-admin oculto">
                     <span id="etiqueta-carrera-actual" class="etiqueta-carrera-actual"></span>
                     <div class="grupo-botones-tabla">
@@ -64,7 +84,6 @@
                     </div>
                 </div>
 
-                <!-- Formulario de Registro de Curso -->
                 <div id="formulario-curso-box" class="caja-formulario oculto">
                     <h4>Registrar Nuevo Curso y Archivo PDF</h4>
                     <form id="form-curso" onsubmit="agregarCurso(event)">
@@ -90,7 +109,6 @@
                     </form>
                 </div>
 
-                <!-- TABLA DE CURSOS -->
                 <div class="contenedor-tabla">
                     <table>
                         <thead>
@@ -144,7 +162,7 @@
                     </div>
                 </div>
 
-                <!-- MODAL INTERNO PARA AÑADIR / EDITAR BLOQUES -->
+                <!-- MODAL PARA AÑADIR / EDITAR BLOQUES -->
                 <div id="modal-bloque" class="modal-overlay oculto">
                     <div class="modal-caja">
                         <h4 id="modal-titulo-bloque">Añadir Contenido</h4>
@@ -226,38 +244,19 @@
                 <div id="lista-profesores" class="grid-profesores"></div>
             </section>
 
-            <!-- SECCIÓN: GESTIÓN DE ALUMNOS (SOLO ADMIN) -->
+            <!-- SECCIÓN: GESTIÓN DE CUENTAS (SOLO ADMIN) -->
             <section id="seccion-estudiantes" class="panel-seccion oculto">
-                <h3>Gestión de Cuentas de Estudiantes</h3>
-                <p class="descripcion-seccion">Creación y control de accesos para alumnos.</p>
-
-                <div class="caja-formulario">
-                    <h4>Crear Cuenta de Estudiante</h4>
-                    <form id="form-crear-estudiante" onsubmit="crearCuentaEstudiante(event)">
-                        <div class="campo">
-                            <label for="nombre-alumno">Nombre Completo:</label>
-                            <input type="text" id="nombre-alumno" placeholder="Ej. Juan Pérez" required>
-                        </div>
-                        <div class="campo">
-                            <label for="nuevo-usuario-estudiante">Usuario:</label>
-                            <input type="text" id="nuevo-usuario-estudiante" placeholder="Ej. jperez" required>
-                        </div>
-                        <div class="campo">
-                            <label for="nuevo-password-estudiante">Contraseña:</label>
-                            <input type="text" id="nuevo-password-estudiante" placeholder="Ej. 123456" required>
-                        </div>
-                        <button type="submit" class="boton-guardar">Crear Cuenta</button>
-                    </form>
-                </div>
+                <h3>Gestión de Cuentas</h3>
+                <p class="descripcion-seccion">Los alumnos crean su cuenta desde la pantalla de inicio. Aquí puedes ver las cuentas, dar o quitar permisos de administrador y eliminarlas.</p>
 
                 <div class="contenedor-tabla">
                     <table>
                         <thead>
                             <tr>
                                 <th>Nombre</th>
-                                <th>Usuario</th>
-                                <th>Contraseña</th>
-                                <th>Acción</th>
+                                <th>Correo</th>
+                                <th>Rol</th>
+                                <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="lista-estudiantes"></tbody>
@@ -272,8 +271,10 @@
         </footer>
     </div>
 
-    <script src="alumnos.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
+    <script src="config.js"></script>
     <script src="login.js"></script>
+    <script src="alumnos.js"></script>
     <script src="profesores.js"></script>
     <script src="java.js"></script>
 </body>
