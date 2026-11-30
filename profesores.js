@@ -1,15 +1,15 @@
 // =========================================================
 // MÓDULO DE PROFESORES
-// Datos, alta, baja y renderizado de la plana docente
 // =========================================================
 
-let profesores = JSON.parse(localStorage.getItem('teleacademy_profesores')) || [
-    { id: 1, nombre: 'Ing. Roberto Salazar', especialidad: 'Sistemas Digitales', descripcion: 'Especialista en hardware y microcontroladores.', foto: 'images/logo1.jpg' },
-    { id: 2, nombre: 'Dra. Elena Paredes', especialidad: 'Redes 5G y Ópticas', descripcion: 'Investigadora en infraestructura FTTH.', foto: 'images/logo1.jpg' }
-];
+let profesores = [];
 
-function guardarProfesores() {
-    localStorage.setItem('teleacademy_profesores', JSON.stringify(profesores));
+async function cargarProfesores() {
+    try {
+        profesores = await resolver(sb.from('profesores').select('*').order('id'));
+    } catch (error) {
+        avisarError(error);
+    }
 }
 
 // Muestra u oculta el formulario y ajusta el título según el rol
@@ -19,7 +19,7 @@ function configurarVistaProfesores() {
     document.getElementById('titulo-seccion-profesores').textContent = adminMode ? 'Gestión de la Plana Docente' : 'Plana Docente';
 }
 
-function agregarProfesor(e) {
+async function agregarProfesor(e) {
     e.preventDefault();
     if (rolActual !== 'admin') return;
 
@@ -30,24 +30,34 @@ function agregarProfesor(e) {
 
     if (!nombre || !especialidad || !descripcion || !archivo) return;
 
-    const lector = new FileReader();
-    lector.onload = ev => {
-        profesores.push({ id: Date.now(), nombre, especialidad, descripcion, foto: ev.target.result });
-        guardarProfesores();
-        document.getElementById('form-profesor').reset();
-        actualizarInterfaz();
-    };
-    lector.readAsDataURL(archivo);
+    let ruta = null;
+    try {
+        ruta = await subirArchivo('imagenes', archivo);
+        await resolver(sb.from('profesores').insert({ nombre, especialidad, descripcion, foto: ruta }));
+    } catch (error) {
+        if (ruta) await borrarArchivos('imagenes', [ruta]);
+        return avisarError(error);
+    }
+
+    document.getElementById('form-profesor').reset();
+    await cargarProfesores();
+    actualizarInterfaz();
 }
 
-function eliminarProfesor(id) {
+async function eliminarProfesor(id) {
     if (rolActual !== 'admin') return;
     const profesor = profesores.find(p => p.id === id);
     if (!profesor) return;
     if (!confirm(`¿Eliminar al profesor "${profesor.nombre}"?`)) return;
 
-    profesores = profesores.filter(p => p.id !== id);
-    guardarProfesores();
+    try {
+        await resolver(sb.from('profesores').delete().eq('id', id));
+        await borrarArchivos('imagenes', [profesor.foto]);
+    } catch (error) {
+        return avisarError(error);
+    }
+
+    await cargarProfesores();
     actualizarInterfaz();
 }
 
@@ -72,7 +82,7 @@ function renderizarProfesores() {
         contenedor.innerHTML += `
             <div class="tarjeta-profesor">
                 <div class="cabecera-tarjeta-profesor">
-                    <img src="${p.foto}" alt="Foto" class="foto-profesor-cuadrada">
+                    <img src="${esc(urlImagen(p.foto))}" alt="Foto" class="foto-profesor-cuadrada">
                     <div>
                         <h4>${esc(p.nombre)}</h4>
                         <span class="etiqueta-curso">${esc(p.especialidad)}</span>
