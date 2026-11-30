@@ -1,69 +1,116 @@
-let listaEstudiantes = JSON.parse(localStorage.getItem('teleacademy_cuentas_estudiantes')) || [
-    { id: 1, nombre: 'Estudiante de Prueba', usuario: 'estudiante1', password: '123' }
-];
+// =========================================================
+// LOGIN Y REGISTRO (Supabase Auth)
+// =========================================================
 
-function procesarLogin(evento) {
+let usuarioActualId = null;
+
+function mostrarMensajeLogin(texto, tipo = 'error') {
+    const caja = document.getElementById('mensaje-login');
+    caja.textContent = texto;
+    caja.className = tipo === 'ok' ? 'exito-login' : 'error-login';
+}
+
+function ocultarMensajeLogin() {
+    document.getElementById('mensaje-login').className = 'oculto';
+}
+
+function mostrarRegistro() {
+    ocultarMensajeLogin();
+    document.getElementById('form-login').classList.add('oculto');
+    document.getElementById('form-registro').classList.remove('oculto');
+}
+
+function mostrarLogin() {
+    ocultarMensajeLogin();
+    document.getElementById('form-registro').classList.add('oculto');
+    document.getElementById('form-login').classList.remove('oculto');
+}
+
+function traducirErrorAuth(error) {
+    const msg = (error.message || '').toLowerCase();
+    if (msg.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.';
+    if (msg.includes('already registered')) return 'Ese correo ya está registrado.';
+    if (msg.includes('password should be')) return 'La contraseña debe tener al menos 6 caracteres.';
+    if (msg.includes('rate limit') || msg.includes('too many')) return 'Demasiados intentos. Espera un momento.';
+    if (msg.includes('email not confirmed')) return 'Debes confirmar tu correo antes de entrar.';
+    return error.message;
+}
+
+// Lee la sesión guardada por Supabase y entra al panel. Devuelve true si entró.
+async function entrarConSesionActual() {
+    try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) return false;
+
+        const perfil = await resolver(
+            sb.from('perfiles').select('nombre, rol').eq('id', session.user.id).single()
+        );
+        usuarioActualId = session.user.id;
+        await ingresarComo(perfil.rol, perfil.nombre);
+        return true;
+    } catch (error) {
+        console.error(error);
+        await sb.auth.signOut();
+        return false;
+    }
+}
+
+async function procesarLogin(evento) {
     evento.preventDefault();
-    const usuario = document.getElementById('usuario-login').value.trim();
-    const password = document.getElementById('password-login').value.trim();
-    const cajaError = document.getElementById('mensaje-error');
+    ocultarMensajeLogin();
 
-    if (usuario === 'admin' && password === '123456') {
-        cajaError.classList.add('oculto');
-        document.getElementById('form-login').reset();
-        ingresarComo('admin');
+    const email = document.getElementById('correo-login').value.trim();
+    const password = document.getElementById('password-login').value;
+    const boton = document.getElementById('boton-login');
+
+    boton.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+
+    if (error) {
+        boton.disabled = false;
+        mostrarMensajeLogin(traducirErrorAuth(error));
         return;
     }
 
-    const alumno = listaEstudiantes.find(e => e.usuario === usuario && e.password === password);
-    if (alumno) {
-        cajaError.classList.add('oculto');
+    const entro = await entrarConSesionActual();
+    boton.disabled = false;
+    if (entro) {
         document.getElementById('form-login').reset();
-        ingresarComo('estudiante', alumno.nombre);
     } else {
-        cajaError.textContent = 'Usuario o contraseña incorrectos.';
-        cajaError.classList.remove('oculto');
+        mostrarMensajeLogin('No se pudo cargar tu perfil. Intenta de nuevo.');
     }
 }
 
-function crearCuentaEstudiante(evento) {
+async function procesarRegistro(evento) {
     evento.preventDefault();
-    const nombre = document.getElementById('nombre-alumno').value.trim();
-    const usuario = document.getElementById('nuevo-usuario-estudiante').value.trim();
-    const password = document.getElementById('nuevo-password-estudiante').value.trim();
+    ocultarMensajeLogin();
 
-    if (!nombre || !usuario || !password) return;
+    const nombre = document.getElementById('nombre-registro').value.trim();
+    const email = document.getElementById('correo-registro').value.trim();
+    const password = document.getElementById('password-registro').value;
+    const boton = document.getElementById('boton-registro');
 
-    if (listaEstudiantes.some(e => e.usuario === usuario)) {
-        alert('El usuario ya existe.');
+    if (!nombre) return;
+
+    boton.disabled = true;
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nombre } } });
+
+    if (error) {
+        boton.disabled = false;
+        mostrarMensajeLogin(traducirErrorAuth(error));
         return;
     }
 
-    listaEstudiantes.push({ id: Date.now(), nombre, usuario, password });
-    localStorage.setItem('teleacademy_cuentas_estudiantes', JSON.stringify(listaEstudiantes));
-    document.getElementById('form-crear-estudiante').reset();
-    renderizarEstudiantesAdmin();
-    alert(`Cuenta creada para ${nombre}.`);
-}
-
-function eliminarCuentaEstudiante(id) {
-    listaEstudiantes = listaEstudiantes.filter(e => e.id !== id);
-    localStorage.setItem('teleacademy_cuentas_estudiantes', JSON.stringify(listaEstudiantes));
-    renderizarEstudiantesAdmin();
-}
-
-function renderizarEstudiantesAdmin() {
-    const tbody = document.getElementById('lista-estudiantes');
-    if (!tbody) return;
-    tbody.innerHTML = listaEstudiantes.length === 0 ? '<tr><td colspan="4">No hay alumnos registrados.</td></tr>' : '';
-
-    listaEstudiantes.forEach(est => {
-        tbody.innerHTML += `
-            <tr>
-                <td><strong>${est.nombre}</strong></td>
-                <td>${est.usuario}</td>
-                <td><code>${est.password}</code></td>
-                <td><button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${est.id})">Eliminar</button></td>
-            </tr>`;
-    });
+    // Con "Confirm email" desactivado, signUp ya devuelve sesión
+    if (data.session) {
+        const entro = await entrarConSesionActual();
+        boton.disabled = false;
+        if (entro) document.getElementById('form-registro').reset();
+        else mostrarMensajeLogin('Cuenta creada, pero no se pudo cargar tu perfil. Inicia sesión.');
+    } else {
+        boton.disabled = false;
+        document.getElementById('form-registro').reset();
+        mostrarLogin();
+        mostrarMensajeLogin('Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.', 'ok');
+    }
 }
