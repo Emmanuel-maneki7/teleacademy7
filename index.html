@@ -8,7 +8,7 @@
 </head>
 <body>
 
-    <!-- PANTALLA DE ACCESO (LOGIN / REGISTRO) -->
+    <!-- PANTALLA DE ACCESO (LOGIN) -->
     <div id="pantalla-inicio" class="contenedor-inicio">
         <div class="caja-login">
             <img src="images/logo1.jpg" alt="Logo TeleAcademy" class="logo-principal logo-cuadrado">
@@ -17,7 +17,6 @@
 
             <div id="mensaje-login" class="oculto"></div>
 
-            <!-- Iniciar sesión -->
             <form id="form-login" onsubmit="procesarLogin(event)">
                 <div class="campo-login">
                     <label for="correo-login">Correo:</label>
@@ -28,25 +27,6 @@
                     <input type="password" id="password-login" placeholder="Ingresa tu contraseña" required>
                 </div>
                 <button type="submit" id="boton-login" class="boton-ingresar">Iniciar Sesión</button>
-                <p class="enlace-alternar">¿Eres alumno nuevo? <a href="#" onclick="mostrarRegistro(); return false;">Crear cuenta</a></p>
-            </form>
-
-            <!-- Registro de estudiante -->
-            <form id="form-registro" class="oculto" onsubmit="procesarRegistro(event)">
-                <div class="campo-login">
-                    <label for="nombre-registro">Nombre completo:</label>
-                    <input type="text" id="nombre-registro" placeholder="Ej. Juan Pérez" required>
-                </div>
-                <div class="campo-login">
-                    <label for="correo-registro">Correo:</label>
-                    <input type="email" id="correo-registro" placeholder="tucorreo@ejemplo.com" required>
-                </div>
-                <div class="campo-login">
-                    <label for="password-registro">Contraseña (mínimo 6 caracteres):</label>
-                    <input type="password" id="password-registro" placeholder="Crea una contraseña" minlength="6" required>
-                </div>
-                <button type="submit" id="boton-registro" class="boton-ingresar">Crear Cuenta</button>
-                <p class="enlace-alternar">¿Ya tienes cuenta? <a href="#" onclick="mostrarLogin(); return false;">Iniciar sesión</a></p>
             </form>
         </div>
     </div>
@@ -246,8 +226,27 @@
 
             <!-- SECCIÓN: GESTIÓN DE CUENTAS (SOLO ADMIN) -->
             <section id="seccion-estudiantes" class="panel-seccion oculto">
-                <h3>Gestión de Cuentas</h3>
-                <p class="descripcion-seccion">Los alumnos crean su cuenta desde la pantalla de inicio. Aquí puedes ver las cuentas, dar o quitar permisos de administrador y eliminarlas.</p>
+                <h3>Gestión de Cuentas de Estudiantes</h3>
+                <p class="descripcion-seccion">Solo el administrador puede crear cuentas de alumnos. Entrégales su correo y contraseña para que inicien sesión.</p>
+
+                <div class="caja-formulario">
+                    <h4>Registrar Alumno</h4>
+                    <form id="form-crear-estudiante" onsubmit="crearCuentaEstudiante(event)">
+                        <div class="campo">
+                            <label for="nombre-alumno">Nombre Completo:</label>
+                            <input type="text" id="nombre-alumno" placeholder="Ej. Juan Pérez" required>
+                        </div>
+                        <div class="campo">
+                            <label for="correo-alumno">Correo:</label>
+                            <input type="email" id="correo-alumno" placeholder="alumno@ejemplo.com" required>
+                        </div>
+                        <div class="campo">
+                            <label for="password-alumno">Contraseña (mínimo 6 caracteres):</label>
+                            <input type="text" id="password-alumno" placeholder="Ej. 123456" minlength="6" required>
+                        </div>
+                        <button type="submit" id="boton-crear-alumno" class="boton-guardar">Crear Cuenta</button>
+                    </form>
+                </div>
 
                 <div class="contenedor-tabla">
                     <table>
@@ -256,7 +255,7 @@
                                 <th>Nombre</th>
                                 <th>Correo</th>
                                 <th>Rol</th>
-                                <th>Acciones</th>
+                                <th>Acción</th>
                             </tr>
                         </thead>
                         <tbody id="lista-estudiantes"></tbody>
