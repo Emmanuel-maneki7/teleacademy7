@@ -1,6 +1,6 @@
 // =========================================================
 // MÓDULO DE ALUMNOS / CUENTAS (solo lo ve el administrador)
-// Los alumnos se registran solos desde la pantalla de inicio
+// El admin crea las cuentas; el rol de admin se asigna solo por SQL
 // =========================================================
 
 let listaAlumnos = [];
@@ -13,21 +13,47 @@ async function cargarAlumnos() {
     }
 }
 
-async function cambiarRolAlumno(id, nuevoRol) {
-    if (rolActual !== 'admin' || id === usuarioActualId) return;
-    const alumno = listaAlumnos.find(a => a.id === id);
-    if (!alumno) return;
-
-    const accion = nuevoRol === 'admin' ? 'dar permisos de administrador a' : 'quitar permisos de administrador a';
-    if (!confirm(`¿Seguro que quieres ${accion} "${alumno.nombre}"?`)) return;
-
+// Saca el mensaje real que devuelve la Edge Function
+async function mensajeDeFuncion(error) {
     try {
-        await resolver(sb.from('perfiles').update({ rol: nuevoRol }).eq('id', id));
-        await cargarAlumnos();
-        renderizarEstudiantesAdmin();
-    } catch (error) {
-        avisarError(error);
+        const cuerpo = await error.context.json();
+        if (cuerpo?.error) return cuerpo.error;
+    } catch {
+        // sin cuerpo JSON
     }
+    const msg = error.message || '';
+    if (msg.includes('Failed to send') || msg.includes('not found')) {
+        return 'No se pudo contactar la función "crear-alumno". Verifica que esté desplegada en Supabase.';
+    }
+    return msg || 'No se pudo crear la cuenta.';
+}
+
+async function crearCuentaEstudiante(evento) {
+    evento.preventDefault();
+    if (rolActual !== 'admin') return;
+
+    const nombre = document.getElementById('nombre-alumno').value.trim();
+    const email = document.getElementById('correo-alumno').value.trim();
+    const password = document.getElementById('password-alumno').value;
+    const boton = document.getElementById('boton-crear-alumno');
+
+    if (!nombre || !email || password.length < 6) return;
+
+    boton.disabled = true;
+    try {
+        const { data, error } = await sb.functions.invoke('crear-alumno', { body: { nombre, email, password } });
+        if (error) throw new Error(await mensajeDeFuncion(error));
+        if (data?.error) throw new Error(data.error);
+    } catch (error) {
+        boton.disabled = false;
+        return alert(error.message);
+    }
+    boton.disabled = false;
+
+    document.getElementById('form-crear-estudiante').reset();
+    await cargarAlumnos();
+    renderizarEstudiantesAdmin();
+    alert(`Cuenta creada para ${nombre}.`);
 }
 
 async function eliminarCuentaEstudiante(id) {
@@ -38,11 +64,12 @@ async function eliminarCuentaEstudiante(id) {
 
     try {
         await resolver(sb.rpc('eliminar_usuario', { uid: id }));
-        await cargarAlumnos();
-        renderizarEstudiantesAdmin();
     } catch (error) {
-        avisarError(error);
+        return avisarError(error);
     }
+
+    await cargarAlumnos();
+    renderizarEstudiantesAdmin();
 }
 
 function renderizarEstudiantesAdmin() {
@@ -55,15 +82,15 @@ function renderizarEstudiantesAdmin() {
     }
 
     tbody.innerHTML = listaAlumnos.map(a => {
-        const esYo = a.id === usuarioActualId;
-        const acciones = esYo
-            ? '<span class="sin-pdf">(tu cuenta)</span>'
-            : `<div class="grupo-botones-tabla">
-                   <button type="button" class="boton-editar-curso" onclick="cambiarRolAlumno('${a.id}', '${a.rol === 'admin' ? 'estudiante' : 'admin'}')">
-                       ${a.rol === 'admin' ? 'Quitar admin' : 'Hacer admin'}
-                   </button>
-                   <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante('${a.id}')">Eliminar</button>
-               </div>`;
+        let acciones;
+        if (a.id === usuarioActualId) {
+            acciones = '<span class="sin-pdf">(tu cuenta)</span>';
+        } else if (a.rol === 'admin') {
+            acciones = '<span class="sin-pdf">Se gestiona por SQL</span>';
+        } else {
+            acciones = `<button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante('${a.id}')">Eliminar</button>`;
+        }
+
         return `
             <tr>
                 <td><strong>${esc(a.nombre)}</strong></td>
