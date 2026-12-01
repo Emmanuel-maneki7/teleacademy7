@@ -1,5 +1,6 @@
 // =========================================================
-// LOGIN Y REGISTRO (Supabase Auth)
+// INICIO DE SESIÓN (Supabase Auth)
+// Las cuentas las crea el administrador desde "Gestión de Cuentas"
 // =========================================================
 
 let usuarioActualId = null;
@@ -14,25 +15,17 @@ function ocultarMensajeLogin() {
     document.getElementById('mensaje-login').className = 'oculto';
 }
 
-function mostrarRegistro() {
-    ocultarMensajeLogin();
-    document.getElementById('form-login').classList.add('oculto');
-    document.getElementById('form-registro').classList.remove('oculto');
-}
-
+// Lo usa cerrarSesion() para dejar el login limpio
 function mostrarLogin() {
     ocultarMensajeLogin();
-    document.getElementById('form-registro').classList.add('oculto');
     document.getElementById('form-login').classList.remove('oculto');
 }
 
 function traducirErrorAuth(error) {
     const msg = (error.message || '').toLowerCase();
     if (msg.includes('invalid login credentials')) return 'Correo o contraseña incorrectos.';
-    if (msg.includes('already registered')) return 'Ese correo ya está registrado.';
-    if (msg.includes('password should be')) return 'La contraseña debe tener al menos 6 caracteres.';
+    if (msg.includes('email not confirmed')) return 'Tu cuenta aún no está confirmada. Contacta al administrador.';
     if (msg.includes('rate limit') || msg.includes('too many')) return 'Demasiados intentos. Espera un momento.';
-    if (msg.includes('email not confirmed')) return 'Debes confirmar tu correo antes de entrar.';
     return error.message;
 }
 
@@ -77,40 +70,6 @@ async function procesarLogin(evento) {
     if (entro) {
         document.getElementById('form-login').reset();
     } else {
-        mostrarMensajeLogin('No se pudo cargar tu perfil. Intenta de nuevo.');
-    }
-}
-
-async function procesarRegistro(evento) {
-    evento.preventDefault();
-    ocultarMensajeLogin();
-
-    const nombre = document.getElementById('nombre-registro').value.trim();
-    const email = document.getElementById('correo-registro').value.trim();
-    const password = document.getElementById('password-registro').value;
-    const boton = document.getElementById('boton-registro');
-
-    if (!nombre) return;
-
-    boton.disabled = true;
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { nombre } } });
-
-    if (error) {
-        boton.disabled = false;
-        mostrarMensajeLogin(traducirErrorAuth(error));
-        return;
-    }
-
-    // Con "Confirm email" desactivado, signUp ya devuelve sesión
-    if (data.session) {
-        const entro = await entrarConSesionActual();
-        boton.disabled = false;
-        if (entro) document.getElementById('form-registro').reset();
-        else mostrarMensajeLogin('Cuenta creada, pero no se pudo cargar tu perfil. Inicia sesión.');
-    } else {
-        boton.disabled = false;
-        document.getElementById('form-registro').reset();
-        mostrarLogin();
-        mostrarMensajeLogin('Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.', 'ok');
+        mostrarMensajeLogin('No se pudo cargar tu perfil. Contacta al administrador.');
     }
 }
