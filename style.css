@@ -144,3 +144,5 @@ tr:hover { background-color: #f9ecee; }
 .etiqueta-rol-tabla { display: inline-block; font-size: 12px; font-weight: bold; padding: 3px 10px; border-radius: 12px; }
 .etiqueta-rol-tabla.admin { background-color: #6b0f1a; color: #fff; }
 .etiqueta-rol-tabla.estudiante { background-color: #f9e6e8; color: #a61c2b; }
+
+.campo input[type="email"] { width: 100%; padding: 10px 12px; border: 1px solid #d4c4c6; border-radius: 5px; font-size: 14px; font-family: Arial, sans-serif; }
