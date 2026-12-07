@@ -58,9 +58,13 @@ async function crearCuentaEstudiante(evento) {
 
 async function eliminarCuentaEstudiante(id) {
     if (rolActual !== 'admin' || id === usuarioActualId) return;
-    const alumno = listaAlumnos.find(a => a.id === id);
-    if (!alumno) return;
-    if (!confirm(`¿Eliminar la cuenta de "${alumno.nombre}"? Esta acción no se puede deshacer.`)) return;
+    const cuenta = listaAlumnos.find(a => a.id === id);
+    if (!cuenta) return;
+
+    const aviso = cuenta.rol === 'admin'
+        ? `¿Eliminar la cuenta de administrador "${cuenta.nombre}"? Esta acción no se puede deshacer.`
+        : `¿Eliminar la cuenta de "${cuenta.nombre}"? Esta acción no se puede deshacer.`;
+    if (!confirm(aviso)) return;
 
     try {
         await resolver(sb.rpc('eliminar_usuario', { uid: id }));
@@ -82,14 +86,9 @@ function renderizarEstudiantesAdmin() {
     }
 
     tbody.innerHTML = listaAlumnos.map(a => {
-        let acciones;
-        if (a.id === usuarioActualId) {
-            acciones = '<span class="sin-pdf">(tu cuenta)</span>';
-        } else if (a.rol === 'admin') {
-            acciones = '<span class="sin-pdf">Se gestiona por SQL</span>';
-        } else {
-            acciones = `<button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante('${a.id}')">Eliminar</button>`;
-        }
+        const acciones = a.id === usuarioActualId
+            ? '<span class="sin-pdf">(tu cuenta)</span>'
+            : `<button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante('${a.id}')">Eliminar</button>`;
 
         return `
             <tr>
