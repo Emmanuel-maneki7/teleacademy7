@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TeleAcademy - Plataforma Académica</title>
+    <link rel="stylesheet" type="text/css" href="style.css">
+</head>
+<body>
+
+    <!-- PANTALLA DE ACCESO (LOGIN) -->
+    <div id="pantalla-inicio" class="contenedor-inicio">
+        <div class="caja-login">
+            <img src="images/logo1.jpg" alt="Logo TeleAcademy" class="logo-principal logo-cuadrado">
+            <h1>TeleAcademy</h1>
+            <p class="subtitulo">Sistema de Gestión Académica en Telecomunicaciones</p>
+            
+            <form id="form-login" onsubmit="procesarLogin(event)">
+                <div class="campo-login">
+                    <label for="usuario-login">Correo o Usuario:</label>
+                    <input type="text" id="usuario-login" placeholder="Ingresa tu correo o usuario" required>
+                </div>
+                <div class="campo-login">
+                    <label for="password-login">Contraseña:</label>
+                    <input type="password" id="password-login" placeholder="Ingresa tu contraseña" required>
+                </div>
+                <div id="mensaje-error" class="error-login oculto"></div>
+                <button type="submit" class="boton-ingresar">Iniciar Sesión</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- PANEL PRINCIPAL DE LA PLATAFORMA -->
+    <div id="panel-principal" class="oculto">
+        <header id="cabecera">
+            <div class="marca">
+                <img src="images/logo1.jpg" alt="Logo TeleAcademy" class="logo-pequeno logo-cuadrado">
+                <h2>TeleAcademy</h2>
+            </div>
+            <div class="info-usuario">
+                <span id="etiqueta-rol" class="badge">Modo: Fundador</span>
+                <button type="button" class="boton-salir" onclick="cerrarSesion()">Cerrar Sesión</button>
+            </div>
+        </header>
+
+        <!-- Las pestañas (carreras + fijas) se generan desde java.js -->
+        <nav id="navegacion">
+            <ul id="lista-pestanas"></ul>
+        </nav>
+
+        <div id="contenido">
+
+            <!-- SECCIÓN: CURSOS Y CONTENIDO (según la carrera/pestaña elegida) -->
+            <section id="seccion-cursos" class="panel-seccion">
+                <h3 id="titulo-seccion-cursos">Catálogo y Contenido Académico</h3>
+                <p id="desc-seccion-cursos" class="descripcion-seccion">Consulta las materias programadas y accede al material de estudio.</p>
+
+                <!-- Barra para gestionar la pestaña actual (solo admin/fundador) -->
+                <div id="barra-carrera-admin" class="barra-carrera-admin oculto">
+                    <span id="etiqueta-carrera-actual" class="etiqueta-carrera-actual"></span>
+                    <div class="grupo-botones-tabla">
+                        <button type="button" class="boton-editar-curso" onclick="renombrarCarreraActual()">✏️ Renombrar pestaña</button>
+                        <button type="button" class="boton-eliminar" onclick="eliminarCarreraActual()">🗑️ Eliminar pestaña</button>
+                    </div>
+                </div>
+
+                <!-- Formulario de Registro de Curso -->
+                <div id="formulario-curso-box" class="caja-formulario oculto">
+                    <h4>Registrar Nuevo Curso y Archivo PDF</h4>
+                    <form id="form-curso" onsubmit="agregarCurso(event)">
+                        <div class="campo">
+                            <label for="nombre-curso">Nombre del Curso:</label>
+                            <input type="text" id="nombre-curso" placeholder="Ej. Sistemas Digitales" required>
+                        </div>
+                        <div class="campo">
+                            <label for="horario-curso">Horario:</label>
+                            <input type="text" id="horario-curso" placeholder="Ej. Lunes 08:00 - 10:00" required>
+                        </div>
+                        <div class="campo">
+                            <label for="profesor-curso">Profesor Asignado:</label>
+                            <select id="profesor-curso" required>
+                                <option value="">-- Selecciona un profesor --</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="pdf-curso">Guía / Sílabo (PDF Principal):</label>
+                            <input type="file" id="pdf-curso" accept="application/pdf" required>
+                        </div>
+                        <button type="submit" class="boton-guardar">Guardar Curso</button>
+                    </form>
+                </div>
+
+                <!-- TABLA DE CURSOS -->
+                <div class="contenedor-tabla">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Curso</th>
+                                <th>Horario</th>
+                                <th>Profesor</th>
+                                <th>Material / Contenido</th>
+                                <th class="col-admin oculto">Acciones Admin</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lista-cursos"></tbody>
+                    </table>
+                </div>
+
+                <!-- VISOR DE PDF -->
+                <div id="contenedor-visor-pdf" class="caja-visor-pdf oculto">
+                    <div class="cabecera-visor">
+                        <div>
+                            <span class="etiqueta-visor">VISOR DE PDF</span>
+                            <h4 id="titulo-pdf-actual">Documento.pdf</h4>
+                        </div>
+                        <button type="button" class="boton-cerrar-visor" onclick="cerrarVisorPDF()">Cerrar ✕</button>
+                    </div>
+                    <div class="marco-pdf">
+                        <iframe id="iframe-pdf" src="" width="100%" height="550px" frameborder="0"></iframe>
+                    </div>
+                </div>
+
+                <!-- EDITOR Y VISUALIZADOR DE CONTENIDO ENRIQUECIDO -->
+                <div id="contenedor-editor-curso" class="caja-editor-curso oculto">
+                    <div class="cabecera-visor">
+                        <div>
+                            <span class="etiqueta-visor" id="etiqueta-modo-editor">MODO EDITOR / VISUALIZACIÓN</span>
+                            <h4 id="titulo-curso-enriquecido">Nombre del Curso</h4>
+                        </div>
+                        <button type="button" class="boton-cerrar-visor" onclick="cerrarEditorCurso()">Cerrar / Volver ✕</button>
+                    </div>
+
+                    <div class="cuerpo-editor-curso">
+                        <div id="panel-controles-admin" class="controles-admin-bloques oculto">
+                            <h5>Gestionar Secciones de Estudio</h5>
+                            <div class="grupo-botones-bloques">
+                                <button type="button" class="boton-bloque" onclick="abrirModalBloque('heading')">➕ Agregar Encabezado (H1, H2, H3)</button>
+                                <button type="button" class="boton-bloque" onclick="abrirModalBloque('paragraph')">➕ Agregar Párrafo</button>
+                                <button type="button" class="boton-bloque" onclick="abrirModalBloque('image')">➕ Agregar Imagen</button>
+                            </div>
+                        </div>
+
+                        <div id="lienzo-contenido-curso" class="lienzo-contenido"></div>
+                    </div>
+                </div>
+
+                <!-- MODAL INTERNO PARA AÑADIR / EDITAR BLOQUES -->
+                <div id="modal-bloque" class="modal-overlay oculto">
+                    <div class="modal-caja">
+                        <h4 id="modal-titulo-bloque">Añadir Contenido</h4>
+                        <form id="form-agregar-bloque" onsubmit="guardarBloqueContenido(event)">
+                            <div class="campo oculto" id="campo-select-nivel">
+                                <label for="select-nivel-heading">Nivel de Encabezado:</label>
+                                <select id="select-nivel-heading">
+                                    <option value="h1">Encabezado Principal (H1)</option>
+                                    <option value="h2">Encabezado Secundario (H2)</option>
+                                    <option value="h3" selected>Encabezado Terciario (H3)</option>
+                                </select>
+                            </div>
+
+                            <div class="campo" id="campo-texto-bloque">
+                                <label id="label-input-bloque" for="input-contenido-bloque">Texto:</label>
+                                <textarea id="input-contenido-bloque" rows="4" placeholder="Escribe el contenido..."></textarea>
+                            </div>
+
+                            <div class="campo oculto" id="campo-imagen-bloque">
+                                <label for="input-imagen-bloque">Seleccionar Imagen:</label>
+                                <input type="file" id="input-imagen-bloque" accept="image/*">
+                            </div>
+
+                            <div class="grupo-botones-modal">
+                                <button type="button" class="boton-secundario" onclick="cerrarModalBloque()">Cancelar</button>
+                                <button type="submit" class="boton-guardar">Guardar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- MODAL PARA CREAR / RENOMBRAR PESTAÑA (CARRERA) -->
+                <div id="modal-carrera" class="modal-overlay oculto">
+                    <div class="modal-caja">
+                        <h4 id="modal-titulo-carrera">Añadir Pestaña</h4>
+                        <form id="form-carrera" onsubmit="guardarCarrera(event)">
+                            <div class="campo">
+                                <label for="input-nombre-carrera">Nombre de la pestaña (carrera):</label>
+                                <input type="text" id="input-nombre-carrera" placeholder="Ej. Ingeniería Electrónica" maxlength="40" required>
+                            </div>
+                            <div class="grupo-botones-modal">
+                                <button type="button" class="boton-secundario" onclick="cerrarModalCarrera()">Cancelar</button>
+                                <button type="submit" class="boton-guardar">Guardar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- SECCIÓN: PROFESORES -->
+            <section id="seccion-profesores" class="panel-seccion oculto">
+                <h3 id="titulo-seccion-profesores">Directorio de Profesores</h3>
+                <p id="desc-seccion-profesores" class="descripcion-seccion">Conoce la plana docente institucional.</p>
+
+                <div id="formulario-profesor-box" class="caja-formulario oculto">
+                    <h4>Registrar Nuevo Profesor</h4>
+                    <form id="form-profesor" onsubmit="agregarProfesor(event)">
+                        <div class="campo">
+                            <label for="nombre-profesor">Nombre Completo:</label>
+                            <input type="text" id="nombre-profesor" placeholder="Ej. Ing. Carlos Mendoza" required>
+                        </div>
+                        <div class="campo">
+                            <label for="especialidad-profesor">Especialidad:</label>
+                            <input type="text" id="especialidad-profesor" placeholder="Ej. Redes y Fibra Óptica" required>
+                        </div>
+                        <div class="campo">
+                            <label for="foto-profesor">Fotografía:</label>
+                            <input type="file" id="foto-profesor" accept="image/*" required>
+                        </div>
+                        <div class="campo">
+                            <label for="desc-profesor">Perfil Profesional:</label>
+                            <textarea id="desc-profesor" rows="3" placeholder="Resumen de experiencia..." required></textarea>
+                        </div>
+                        <button type="submit" class="boton-guardar">Guardar Profesor</button>
+                    </form>
+                </div>
+
+                <div id="lista-profesores" class="grid-profesores"></div>
+            </section>
+
+            <!-- SECCIÓN: GESTIÓN Y MONITOREO DE ALUMNOS (SOLO FUNDADOR / ADMIN) -->
+            <section id="seccion-estudiantes" class="panel-seccion oculto">
+                <h3>Gestión de Cuentas de Estudiantes</h3>
+                <p class="descripcion-seccion">Creación, eliminación y monitoreo de accesos para alumnos.</p>
+
+                <div class="caja-formulario">
+                    <h4>Crear Cuenta de Estudiante</h4>
+                    <form id="form-crear-estudiante" onsubmit="crearCuentaEstudiante(event)">
+                        <div class="campo">
+                            <label for="nombre-alumno">Nombre Completo:</label>
+                            <input type="text" id="nombre-alumno" placeholder="Ej. Juan Pérez" required>
+                        </div>
+                        <div class="campo">
+                            <label for="correo-alumno">Correo Electrónico:</label>
+                            <input type="email" id="correo-alumno" placeholder="Ej. juan.perez@correo.com" required>
+                        </div>
+                        <div class="campo">
+                            <label for="nuevo-usuario-estudiante">Usuario:</label>
+                            <input type="text" id="nuevo-usuario-estudiante" placeholder="Ej. jperez" required>
+                        </div>
+                        <div class="campo">
+                            <label for="nuevo-password-estudiante">Contraseña:</label>
+                            <input type="text" id="nuevo-password-estudiante" placeholder="Ej. 123456" required>
+                        </div>
+                        <button type="submit" class="boton-guardar">Crear Cuenta</button>
+                    </form>
+                </div>
+
+                <div class="contenedor-tabla">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Correo</th>
+                                <th>Usuario</th>
+                                <th>Contraseña</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lista-estudiantes"></tbody>
+                    </table>
+                </div>
+
+                <!-- SECCIÓN PROTEGIDA: MONITOREO DE CORREOS Y CONTRASEÑAS -->
+                <div class="caja-formulario caja-monitoreo">
+                    <div class="cabecera-monitoreo">
+                        <div>
+                            <h4>🔒 Monitoreo de Alumnos (Correos y Contraseñas)</h4>
+                            <p class="texto-ayuda-monitoreo">Ingresa la clave de monitoreo para consultar o respaldar todos los correos y contraseñas registrados.</p>
+                        </div>
+                        <button type="button" id="btn-bloquear-monitoreo" class="boton-secundario oculto" onclick="bloquearMonitoreoAlumnos()">Bloquear vista 🔒</button>
+                    </div>
+
+                    <div id="bloqueo-monitoreo">
+                        <form id="form-acceso-monitoreo" onsubmit="verificarClaveMonitoreo(event)" class="formulario-clave-monitoreo">
+                            <div class="campo campo-monitoreo-input">
+                                <label for="clave-monitoreo">Contraseña de Monitoreo:</label>
+                                <input type="password" id="clave-monitoreo" placeholder="Ingresa la clave de monitoreo" required>
+                            </div>
+                            <button type="submit" class="boton-guardar">Desbloquear Monitoreo</button>
+                        </form>
+                        <div id="error-monitoreo" class="error-login oculto"></div>
+                    </div>
+
+                    <div id="panel-monitoreo-alumnos" class="oculto">
+                        <div class="contenedor-tabla">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Alumno</th>
+                                        <th>Correo Electrónico</th>
+                                        <th>Usuario</th>
+                                        <th>Contraseña</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-monitoreo-alumnos"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <footer id="pie">
+            <p>&copy; 2026 TeleAcademy - Todos los derechos reservados.</p>
+        </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-client.js"></script>
+    <script src="alumnos.js"></script>
+    <script src="login.js"></script>
+    <script src="profesores.js"></script>
+    <script src="java.js"></script>
+</body>
+</html>
