@@ -1,5 +1,5 @@
 // =========================================================
-// MÓDULO DE ALUMNOS - SUPABASE (public.estudiantes)
+// MÓDULO DE ALUMNOS Y ROLES - SUPABASE (public.estudiantes)
 // =========================================================
 
 const CLAVE_MONITOREO_ALUMNOS = 'teleacademy070403';
@@ -16,7 +16,7 @@ async function cargarListaEstudiantes() {
         const sb = obtenerClienteEstudiantes();
         const { data, error } = await sb
             .from('estudiantes')
-            .select('id, nombre, correo, usuario, password')
+            .select('id, nombre, correo, usuario, password, rol')
             .order('id', { ascending: true });
 
         if (error) throw error;
@@ -27,7 +27,8 @@ async function cargarListaEstudiantes() {
                 nombre: est.nombre || 'Sin nombre',
                 correo: est.correo || 'no-registrado@teleacademy.local',
                 usuario: est.usuario || '',
-                password: est.password || ''
+                password: est.password || '',
+                rol: est.rol || 'estudiante'
             }))
             : [];
     } catch (err) {
@@ -85,7 +86,8 @@ async function crearCuentaEstudiante(evento) {
                 nombre,
                 correo: correoLimpio,
                 usuario,
-                password
+                password,
+                rol: 'estudiante'
             }]);
 
         if (error) throw error;
@@ -98,6 +100,32 @@ async function crearCuentaEstudiante(evento) {
     } catch (err) {
         console.error('Error al crear estudiante en Supabase:', err);
         alert('No se pudo crear la cuenta del estudiante: ' + (err.message || err));
+    }
+}
+
+async function cambiarRolCuenta(id, nuevoRol) {
+    if (rolActual !== 'admin') return;
+    const cuenta = listaEstudiantes.find(e => Number(e.id) === Number(id));
+    if (!cuenta) return;
+
+    const etiqueta = nuevoRol === 'admin' ? 'Administrador' : 'Estudiante';
+    if (!confirm(`¿Cambiar el rol de "${cuenta.nombre}" a ${etiqueta}?`)) return;
+
+    try {
+        const sb = obtenerClienteEstudiantes();
+        const { error } = await sb
+            .from('estudiantes')
+            .update({ rol: nuevoRol })
+            .eq('id', cuenta.id);
+
+        if (error) throw error;
+
+        await cargarListaEstudiantes();
+        renderizarEstudiantesAdmin();
+        renderizarMonitoreoAlumnos();
+    } catch (err) {
+        console.error('Error al cambiar rol en Supabase:', err);
+        alert('No se pudo actualizar el rol: ' + (err.message || err));
     }
 }
 
@@ -131,22 +159,35 @@ function renderizarEstudiantesAdmin() {
     if (!tbody) return;
 
     if (listaEstudiantes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No hay alumnos registrados.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5">No hay cuentas registradas.</td></tr>';
         renderizarMonitoreoAlumnos();
         return;
     }
 
-    tbody.innerHTML = listaEstudiantes.map(est => `
-        <tr>
-            <td><strong>${esc(est.nombre)}</strong></td>
-            <td>${esc(est.correo || '-')}</td>
-            <td>${esc(est.usuario)}</td>
-            <td><code>${esc(est.password)}</code></td>
-            <td>
-                <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${est.id})">🗑️ Eliminar</button>
-            </td>
-        </tr>
-    `).join('');
+    tbody.innerHTML = listaEstudiantes.map(est => {
+        const esAdmin = est.rol === 'admin';
+        const insigniaRol = esAdmin
+            ? '<span class="badge" style="background-color:#8a1423; margin-left:6px;">Admin</span>'
+            : '';
+        const botonRol = esAdmin
+            ? `<button type="button" class="boton-secundario" onclick="cambiarRolCuenta(${est.id}, 'estudiante')">⬇️ Quitar Admin</button>`
+            : `<button type="button" class="boton-editar-curso" onclick="cambiarRolCuenta(${est.id}, 'admin')">⭐ Hacer Admin</button>`;
+
+        return `
+            <tr>
+                <td><strong>${esc(est.nombre)}</strong>${insigniaRol}</td>
+                <td>${esc(est.correo || '-')}</td>
+                <td>${esc(est.usuario)}</td>
+                <td><code>${esc(est.password)}</code></td>
+                <td>
+                    <div class="grupo-botones-tabla">
+                        ${botonRol}
+                        <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${est.id})">🗑️ Eliminar</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
 
     renderizarMonitoreoAlumnos();
 }
@@ -207,14 +248,14 @@ function renderizarMonitoreoAlumnos() {
     if (!tbody || !monitoreoDesbloqueado) return;
 
     if (listaEstudiantes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No hay alumnos registrados para monitorear.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5">No hay cuentas registradas para monitorear.</td></tr>';
         return;
     }
 
     tbody.innerHTML = listaEstudiantes.map((est, index) => `
         <tr>
             <td>${index + 1}</td>
-            <td><strong>${esc(est.nombre)}</strong></td>
+            <td><strong>${esc(est.nombre)}</strong> (${est.rol === 'admin' ? 'Admin' : 'Estudiante'})</td>
             <td>${esc(est.correo || '-')}</td>
             <td><code>${esc(est.usuario)}</code></td>
             <td><code>${esc(est.password)}</code></td>
