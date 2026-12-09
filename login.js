@@ -1,5 +1,5 @@
 // =========================================================
-// MÓDULO DE ACCESO (LOGIN) - SUPABASE
+// MÓDULO DE ACCESO (LOGIN) - SUPABASE CON ROLES DINÁMICOS
 // =========================================================
 
 const FUNDADOR_CORREO = 'emmanuelar070403@gmail.com';
@@ -21,10 +21,11 @@ async function procesarLogin(evento) {
         return;
     }
 
-    const alumno = typeof buscarAlumno === 'function' ? await buscarAlumno(identificador, password) : null;
-    if (alumno) {
+    const cuenta = typeof buscarAlumno === 'function' ? await buscarAlumno(identificador, password) : null;
+    if (cuenta) {
         formLogin.reset();
-        await ingresarComo('estudiante', alumno.nombre);
+        const rolAsignado = cuenta.rol === 'admin' ? 'admin' : 'estudiante';
+        await ingresarComo(rolAsignado, cuenta.nombre);
     } else {
         cajaError.textContent = 'Correo, usuario o contraseña incorrectos.';
         cajaError.classList.remove('oculto');
