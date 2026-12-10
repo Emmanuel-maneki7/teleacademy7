@@ -5,8 +5,10 @@
 let rolActual = '';
 let nombreAlumnoActual = '';
 let cursoActualEditandoId = null;
+let cursoDatosEditandoId = null;
 let tipoBloqueActual = null;
 let indiceBloqueEditando = null;
+let filtroBusquedaCursos = '';
 
 // Estado de pestañas (carreras)
 let carreraActualId = null;
@@ -19,6 +21,26 @@ let cursos = [];
 function obtenerClientePrincipal() {
     return window.TeleAcademyCloud.getClient();
 }
+
+// =========================================================
+// MODO OSCURO PERSISTENTE
+// =========================================================
+function aplicarTemaGuardado() {
+    const oscuro = localStorage.getItem('teleacademy_modo_oscuro') === '1';
+    document.body.classList.toggle('modo-oscuro', oscuro);
+    const btn = document.getElementById('btn-modo-oscuro');
+    if (btn) {
+        btn.textContent = oscuro ? '☀️ Modo Claro' : '🌙 Modo Oscuro';
+    }
+}
+
+function alternarModoOscuro() {
+    const activo = !document.body.classList.contains('modo-oscuro');
+    localStorage.setItem('teleacademy_modo_oscuro', activo ? '1' : '0');
+    aplicarTemaGuardado();
+}
+
+aplicarTemaGuardado();
 
 function normalizarCursoDesdeDb(c) {
     return {
@@ -102,6 +124,7 @@ async function ingresarComo(rol, nombreAlumno = '') {
 
     cerrarVisorPDF();
     cerrarEditorCurso();
+    cerrarModalEditarCurso();
 
     carreraActualId = carreras.length ? Number(carreras[0].id) : null;
     cambiarSeccion('seccion-cursos');
@@ -112,6 +135,7 @@ function cerrarSesion() {
     sessionStorage.removeItem('teleacademy_sesion');
     nombreAlumnoActual = '';
     rolActual = '';
+    filtroBusquedaCursos = '';
     if (typeof bloquearMonitoreoAlumnos === 'function') {
         bloquearMonitoreoAlumnos();
     }
@@ -119,6 +143,7 @@ function cerrarSesion() {
     cerrarEditorCurso();
     cerrarModalCarrera();
     cerrarModalBloque();
+    cerrarModalEditarCurso();
     document.getElementById('panel-principal').classList.add('oculto');
     document.getElementById('pantalla-inicio').classList.remove('oculto');
 }
@@ -163,6 +188,9 @@ function renderizarPestanas() {
 
 function seleccionarCarrera(id) {
     carreraActualId = Number(id);
+    filtroBusquedaCursos = '';
+    const inputBuscador = document.getElementById('buscador-cursos');
+    if (inputBuscador) inputBuscador.value = '';
     cambiarSeccion('seccion-cursos');
     actualizarInterfaz();
 }
@@ -278,8 +306,14 @@ async function eliminarCarrera(id) {
 }
 
 // =========================================================
-// GESTIÓN DE CURSOS
+// GESTIÓN DE CURSOS (CREAR, EDITAR DATOS/PDF, FILTRAR, ELIMINAR)
 // =========================================================
+function filtrarCursos() {
+    const input = document.getElementById('buscador-cursos');
+    filtroBusquedaCursos = input ? input.value.trim().toLowerCase() : '';
+    actualizarInterfaz();
+}
+
 async function agregarCurso(e) {
     e.preventDefault();
     if (rolActual !== 'admin') return;
@@ -331,6 +365,101 @@ async function agregarCurso(e) {
     }
 }
 
+function abrirModalEditarCurso(idCurso) {
+    if (rolActual !== 'admin') return;
+    const curso = cursos.find(c => Number(c.id) === Number(idCurso));
+    if (!curso) return;
+
+    cursoDatosEditandoId = Number(idCurso);
+    document.getElementById('form-editar-curso').reset();
+
+    document.getElementById('edit-nombre-curso').value = curso.nombre;
+    document.getElementById('edit-horario-curso').value = curso.horario;
+
+    const selectEdit = document.getElementById('edit-profesor-curso');
+    selectEdit.innerHTML = '<option value="">-- Selecciona un profesor --</option>';
+    if (Array.isArray(profesores)) {
+        profesores.forEach(p => {
+            selectEdit.innerHTML += `<option value="${esc(p.nombre)}">${esc(p.nombre)} (${esc(p.especialidad)})</option>`;
+        });
+    }
+    if (curso.profesor && !Array.from(selectEdit.options).some(o => o.value === curso.profesor)) {
+        selectEdit.innerHTML += `<option value="${esc(curso.profesor)}">${esc(curso.profesor)}</option>`;
+    }
+    selectEdit.value = curso.profesor;
+
+    const infoPdf = document.getElementById('edit-pdf-actual-info');
+    infoPdf.textContent = curso.tienePdf && curso.nombrePdf
+        ? `Archivo actual: ${curso.nombrePdf} (déjalo vacío para mantenerlo)`
+        : 'Este curso aún no tiene PDF adjunto.';
+
+    document.getElementById('modal-editar-curso').classList.remove('oculto');
+}
+
+function cerrarModalEditarCurso() {
+    const modal = document.getElementById('modal-editar-curso');
+    if (modal) modal.classList.add('oculto');
+    cursoDatosEditandoId = null;
+}
+
+async function guardarEdicionCurso(e) {
+    e.preventDefault();
+    if (rolActual !== 'admin' || cursoDatosEditandoId === null) return;
+
+    const curso = cursos.find(c => Number(c.id) === Number(cursoDatosEditandoId));
+    if (!curso) return;
+
+    const nombre = document.getElementById('edit-nombre-curso').value.trim();
+    const horario = document.getElementById('edit-horario-curso').value.trim();
+    const profesor = document.getElementById('edit-profesor-curso').value;
+    const nuevoPdf = document.getElementById('edit-pdf-curso').files[0];
+
+    if (!nombre || !horario || !profesor) return;
+
+    try {
+        let tienePdf = curso.tienePdf;
+        let nombrePdf = curso.nombrePdf;
+        let pdfUrl = curso.pdfUrl;
+
+        if (nuevoPdf) {
+            const bucketPdfs = window.TeleAcademyCloud.buckets.pdfs;
+            if (curso.pdfUrl) {
+                await window.TeleAcademyCloud.deleteFileByUrl(bucketPdfs, curso.pdfUrl);
+            }
+            const safeName = window.TeleAcademyCloud.sanitizeFileName(nuevoPdf.name);
+            const rutaPdf = `cursos/${Date.now()}-${safeName}`;
+            const subidaPdf = await window.TeleAcademyCloud.uploadFile(bucketPdfs, rutaPdf, nuevoPdf);
+
+            tienePdf = Boolean(subidaPdf.publicUrl);
+            nombrePdf = nuevoPdf.name;
+            pdfUrl = subidaPdf.publicUrl || '';
+        }
+
+        const sb = obtenerClientePrincipal();
+        const { error } = await sb
+            .from('cursos')
+            .update({
+                nombre,
+                horario,
+                profesor,
+                tiene_pdf: tienePdf,
+                nombre_pdf: nombrePdf,
+                pdf_url: pdfUrl
+            })
+            .eq('id', curso.id);
+
+        if (error) throw error;
+
+        await cargarDatosDesdeNube();
+        cerrarModalEditarCurso();
+        cerrarVisorPDF();
+        actualizarInterfaz();
+    } catch (err) {
+        console.error('Error al editar curso en Supabase:', err);
+        alert('No se pudo actualizar el curso: ' + (err.message || err));
+    }
+}
+
 async function eliminarCurso(id) {
     if (rolActual !== 'admin') return;
     const curso = cursos.find(c => Number(c.id) === Number(id));
@@ -374,7 +503,7 @@ async function persistirBloquesCurso(curso) {
 }
 
 // =========================================================
-// EDITOR DINÁMICO DE CONTENIDO
+// EDITOR DINÁMICO DE CONTENIDO (CON REORDENAMIENTO)
 // =========================================================
 function abrirEditorCurso(idCurso) {
     const curso = cursos.find(c => Number(c.id) === Number(idCurso));
@@ -411,6 +540,7 @@ function renderizarBloquesContenido(curso) {
     }
 
     const adminMode = rolActual === 'admin';
+    const total = curso.contenidoBloques.length;
 
     curso.contenidoBloques.forEach((bloque, index) => {
         let contenidoHtml = '';
@@ -428,9 +558,18 @@ function renderizarBloquesContenido(curso) {
         }
 
         if (adminMode) {
+            const btnSubir = index > 0
+                ? `<button type="button" class="boton-accion-bloq editar" title="Mover arriba" onclick="moverBloque(${index}, -1)">⬆️</button>`
+                : '';
+            const btnBajar = index < total - 1
+                ? `<button type="button" class="boton-accion-bloq editar" title="Mover abajo" onclick="moverBloque(${index}, 1)">⬇️</button>`
+                : '';
+
             lienzo.innerHTML += `
                 <div class="bloque-item-admin">
                     <div class="barra-acciones-bloque">
+                        ${btnSubir}
+                        ${btnBajar}
                         ${bloque.tipo !== 'image' ? `<button type="button" class="boton-accion-bloq editar" onclick="editarBloque(${index})">Editar</button>` : ''}
                         <button type="button" class="boton-accion-bloq eliminar" onclick="eliminarBloque(${index})">Eliminar</button>
                     </div>
@@ -440,6 +579,28 @@ function renderizarBloquesContenido(curso) {
             lienzo.innerHTML += contenidoHtml;
         }
     });
+}
+
+async function moverBloque(index, direccion) {
+    if (rolActual !== 'admin') return;
+    const curso = cursos.find(c => Number(c.id) === Number(cursoActualEditandoId));
+    if (!curso || !Array.isArray(curso.contenidoBloques)) return;
+
+    const nuevoIndice = index + direccion;
+    if (nuevoIndice < 0 || nuevoIndice >= curso.contenidoBloques.length) return;
+
+    const copia = [...curso.contenidoBloques];
+    const [movido] = copia.splice(index, 1);
+    copia.splice(nuevoIndice, 0, movido);
+
+    try {
+        curso.contenidoBloques = copia;
+        await persistirBloquesCurso(curso);
+        renderizarBloquesContenido(curso);
+    } catch (err) {
+        console.error('Error al reordenar bloque en Supabase:', err);
+        alert('No se pudo reordenar el bloque: ' + (err.message || err));
+    }
 }
 
 function abrirModalBloque(tipo, indice = null) {
@@ -564,6 +725,14 @@ async function eliminarBloque(index) {
     if (!curso) return;
 
     try {
+        const eliminado = curso.contenidoBloques[index];
+        if (eliminado?.tipo === 'image' && eliminado.url) {
+            await window.TeleAcademyCloud.deleteFileByUrl(
+                window.TeleAcademyCloud.buckets.imagenes,
+                eliminado.url
+            );
+        }
+
         curso.contenidoBloques.splice(index, 1);
         await persistirBloquesCurso(curso);
         renderizarBloquesContenido(curso);
@@ -585,6 +754,11 @@ function verPdfCurso(idCurso) {
     document.getElementById('titulo-pdf-actual').textContent = `${curso.nombre} — (${curso.nombrePdf || 'Documento.pdf'})`;
     document.getElementById('iframe-pdf').src = curso.pdfUrl;
 
+    const linkNuevaPestana = document.getElementById('link-pdf-nueva-pestana');
+    if (linkNuevaPestana) {
+        linkNuevaPestana.href = curso.pdfUrl;
+    }
+
     cerrarEditorCurso();
     const visor = document.getElementById('contenedor-visor-pdf');
     visor.classList.remove('oculto');
@@ -594,6 +768,10 @@ function verPdfCurso(idCurso) {
 function cerrarVisorPDF() {
     document.getElementById('contenedor-visor-pdf').classList.add('oculto');
     document.getElementById('iframe-pdf').src = '';
+    const linkNuevaPestana = document.getElementById('link-pdf-nueva-pestana');
+    if (linkNuevaPestana) {
+        linkNuevaPestana.href = '#';
+    }
 }
 
 // =========================================================
@@ -625,22 +803,37 @@ function actualizarInterfaz() {
     const tbodyCursos = document.getElementById('lista-cursos');
     document.querySelectorAll('.col-admin').forEach(el => el.classList.toggle('oculto', !adminMode));
 
-    const cursosVisibles = cursos.filter(c => Number(c.carreraId) === Number(carreraActualId));
+    const cursosCarrera = cursos.filter(c => Number(c.carreraId) === Number(carreraActualId));
+    const cursosVisibles = filtroBusquedaCursos
+        ? cursosCarrera.filter(c =>
+            c.nombre.toLowerCase().includes(filtroBusquedaCursos) ||
+            c.profesor.toLowerCase().includes(filtroBusquedaCursos) ||
+            c.horario.toLowerCase().includes(filtroBusquedaCursos)
+        )
+        : cursosCarrera;
+
     const columnas = adminMode ? 5 : 4;
 
     if (!carrera) {
         tbodyCursos.innerHTML = `<tr><td colspan="${columnas}">${adminMode ? 'No hay pestañas de carrera. Usa "➕ Añadir pestaña" para crear una.' : 'Aún no hay carreras disponibles.'}</td></tr>`;
     } else if (cursosVisibles.length === 0) {
-        tbodyCursos.innerHTML = `<tr><td colspan="${columnas}">No hay cursos registrados en esta carrera.</td></tr>`;
+        const msgVacio = filtroBusquedaCursos
+            ? 'No se encontraron cursos que coincidan con tu búsqueda.'
+            : 'No hay cursos registrados en esta carrera.';
+        tbodyCursos.innerHTML = `<tr><td colspan="${columnas}">${msgVacio}</td></tr>`;
     } else {
         tbodyCursos.innerHTML = '';
         cursosVisibles.forEach(c => {
             const botonPdf = c.tienePdf && c.pdfUrl
-                ? `<button type="button" class="boton-ver-pdf" onclick="verPdfCurso(${c.id})">📄 Ver Guía PDF</button>`
+                ? `<button type="button" class="boton-ver-pdf" onclick="verPdfCurso(${c.id})">📄 Ver PDF</button>
+                   <a href="${esc(c.pdfUrl)}" target="_blank" rel="noopener noreferrer" class="boton-secundario" title="Abrir PDF en pestaña nueva">↗</a>`
                 : `<span class="sin-pdf">Sin PDF</span>`;
-            const botonContenido = `<button type="button" class="boton-editar-curso" onclick="abrirEditorCurso(${c.id})">${adminMode ? '✏️ Editar Contenido' : '📖 Ver Contenido'}</button>`;
-            const botonEliminar = adminMode
-                ? `<button type="button" class="boton-eliminar" onclick="eliminarCurso(${c.id})">Eliminar</button>`
+            const botonContenido = `<button type="button" class="boton-editar-curso" onclick="abrirEditorCurso(${c.id})">${adminMode ? '✏️ Contenido' : '📖 Ver Contenido'}</button>`;
+            const botonesAdmin = adminMode
+                ? `<div class="grupo-botones-tabla">
+                       <button type="button" class="boton-editar-curso" onclick="abrirModalEditarCurso(${c.id})">⚙️ Editar</button>
+                       <button type="button" class="boton-eliminar" onclick="eliminarCurso(${c.id})">Eliminar</button>
+                   </div>`
                 : '';
 
             tbodyCursos.innerHTML += `
@@ -654,7 +847,7 @@ function actualizarInterfaz() {
                             ${botonContenido}
                         </div>
                     </td>
-                    ${adminMode ? `<td>${botonEliminar}</td>` : ''}
+                    ${adminMode ? `<td>${botonesAdmin}</td>` : ''}
                 </tr>`;
         });
     }
