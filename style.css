@@ -136,3 +136,145 @@ tr:hover { background-color: #f9ecee; }
 .tarjeta-profesor p { font-size: 14px; color: #555; margin-bottom: 15px; }
 
 #pie { text-align: center; padding: 20px; color: #6b0f1a; font-size: 13px; margin-top: 40px; border-top: 1px solid #e2d5d6; background-color: #fff; }
+
+/* =========================================================
+   BUSCADOR DE CURSOS, MODO OSCURO Y RESPONSIVIDAD MÓVIL
+   ========================================================= */
+.barra-busqueda-cursos {
+    margin: 14px 0;
+}
+
+.barra-busqueda-cursos input {
+    width: 100%;
+    max-width: 440px;
+    padding: 10px 14px;
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    box-sizing: border-box;
+}
+
+.contenedor-tabla {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.contenedor-tabla table {
+    min-width: 620px;
+}
+
+a.boton-ver-pdf,
+a.boton-secundario {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+/* MODO OSCURO */
+body.modo-oscuro {
+    background-color: #121417;
+    color: #e6edf3;
+}
+
+body.modo-oscuro .panel-seccion,
+body.modo-oscuro .caja-formulario,
+body.modo-oscuro .caja-visor-pdf,
+body.modo-oscuro .caja-editor-curso,
+body.modo-oscuro .modal-caja,
+body.modo-oscuro .tarjeta-profesor,
+body.modo-oscuro .caja-login {
+    background-color: #1b1f24;
+    color: #e6edf3;
+    border-color: #30363d;
+}
+
+body.modo-oscuro input,
+body.modo-oscuro select,
+body.modo-oscuro textarea {
+    background-color: #0d1117;
+    color: #e6edf3;
+    border-color: #30363d;
+}
+
+body.modo-oscuro table th {
+    background-color: #21262d;
+    color: #f0f6fc;
+}
+
+body.modo-oscuro table td {
+    border-color: #30363d;
+    color: #e6edf3;
+}
+
+body.modo-oscuro .bloque-item-admin,
+body.modo-oscuro .lienzo-contenido {
+    background-color: #161b22;
+    border-color: #30363d;
+}
+
+/* RESPONSIVIDAD MÓVIL (< 768px) */
+@media (max-width: 768px) {
+    #cabecera {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 16px;
+    }
+
+    .info-usuario {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    #navegacion ul {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+    }
+
+    #navegacion li {
+        flex: 0 0 auto;
+    }
+
+    #contenido {
+        padding: 12px;
+    }
+
+    .cabecera-visor,
+    .barra-carrera-admin,
+    .cabecera-monitoreo {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .grupo-botones-tabla,
+    .grupo-botones-bloques,
+    .grupo-botones-modal {
+        flex-wrap: wrap;
+    }
+
+    #iframe-pdf {
+        height: 360px;
+    }
+
+    .modal-caja {
+        width: 94%;
+        max-width: 94%;
+        margin: 16px auto;
+        padding: 16px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-sizing: border-box;
+    }
+
+    .caja-login {
+        width: 92%;
+        padding: 20px 16px;
+        box-sizing: border-box;
+    }
+}
