@@ -38,6 +38,7 @@
                 <h2>TeleAcademy</h2>
             </div>
             <div class="info-usuario">
+                <button type="button" id="btn-modo-oscuro" class="boton-secundario" onclick="alternarModoOscuro()">🌙 Modo Oscuro</button>
                 <span id="etiqueta-rol" class="badge">Modo: Fundador</span>
                 <button type="button" class="boton-salir" onclick="cerrarSesion()">Cerrar Sesión</button>
             </div>
@@ -90,6 +91,16 @@
                     </form>
                 </div>
 
+                <!-- BUSCADOR / FILTRO DE CURSOS -->
+                <div class="barra-busqueda-cursos">
+                    <input
+                        type="search"
+                        id="buscador-cursos"
+                        placeholder="🔍 Buscar curso por nombre, horario o profesor..."
+                        oninput="filtrarCursos()"
+                    >
+                </div>
+
                 <!-- TABLA DE CURSOS -->
                 <div class="contenedor-tabla">
                     <table>
@@ -113,7 +124,10 @@
                             <span class="etiqueta-visor">VISOR DE PDF</span>
                             <h4 id="titulo-pdf-actual">Documento.pdf</h4>
                         </div>
-                        <button type="button" class="boton-cerrar-visor" onclick="cerrarVisorPDF()">Cerrar ✕</button>
+                        <div class="grupo-botones-tabla">
+                            <a id="link-pdf-nueva-pestana" href="#" target="_blank" rel="noopener noreferrer" class="boton-ver-pdf">↗ Abrir en pestaña nueva</a>
+                            <button type="button" class="boton-cerrar-visor" onclick="cerrarVisorPDF()">Cerrar ✕</button>
+                        </div>
                     </div>
                     <div class="marco-pdf">
                         <iframe id="iframe-pdf" src="" width="100%" height="550px" frameborder="0"></iframe>
@@ -141,6 +155,38 @@
                         </div>
 
                         <div id="lienzo-contenido-curso" class="lienzo-contenido"></div>
+                    </div>
+                </div>
+
+                <!-- MODAL PARA EDITAR CURSO Y REEMPLAZAR PDF -->
+                <div id="modal-editar-curso" class="modal-overlay oculto">
+                    <div class="modal-caja">
+                        <h4>Editar Curso y Archivo PDF</h4>
+                        <form id="form-editar-curso" onsubmit="guardarEdicionCurso(event)">
+                            <div class="campo">
+                                <label for="edit-nombre-curso">Nombre del Curso:</label>
+                                <input type="text" id="edit-nombre-curso" required>
+                            </div>
+                            <div class="campo">
+                                <label for="edit-horario-curso">Horario:</label>
+                                <input type="text" id="edit-horario-curso" required>
+                            </div>
+                            <div class="campo">
+                                <label for="edit-profesor-curso">Profesor Asignado:</label>
+                                <select id="edit-profesor-curso" required>
+                                    <option value="">-- Selecciona un profesor --</option>
+                                </select>
+                            </div>
+                            <div class="campo">
+                                <label for="edit-pdf-curso">Reemplazar Guía / Sílabo PDF (opcional):</label>
+                                <small id="edit-pdf-actual-info" class="texto-ayuda-monitoreo"></small>
+                                <input type="file" id="edit-pdf-curso" accept="application/pdf">
+                            </div>
+                            <div class="grupo-botones-modal">
+                                <button type="button" class="boton-secundario" onclick="cerrarModalEditarCurso()">Cancelar</button>
+                                <button type="submit" class="boton-guardar">Guardar Cambios</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
 
