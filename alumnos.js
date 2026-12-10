@@ -11,6 +11,10 @@ function obtenerClienteEstudiantes() {
     return window.TeleAcademyCloud.getClient();
 }
 
+function mismoId(a, b) {
+    return String(a) === String(b);
+}
+
 async function cargarListaEstudiantes() {
     try {
         const sb = obtenerClienteEstudiantes();
@@ -105,7 +109,7 @@ async function crearCuentaEstudiante(evento) {
 
 async function cambiarRolCuenta(id, nuevoRol) {
     if (rolActual !== 'admin') return;
-    const cuenta = listaEstudiantes.find(e => Number(e.id) === Number(id));
+    const cuenta = listaEstudiantes.find(e => mismoId(e.id, id));
     if (!cuenta) return;
 
     const etiqueta = nuevoRol === 'admin' ? 'Administrador' : 'Estudiante';
@@ -131,7 +135,7 @@ async function cambiarRolCuenta(id, nuevoRol) {
 
 async function eliminarCuentaEstudiante(id) {
     if (rolActual !== 'admin') return;
-    const alumno = listaEstudiantes.find(e => Number(e.id) === Number(id));
+    const alumno = listaEstudiantes.find(e => mismoId(e.id, id));
     if (!alumno) return;
 
     if (!confirm(`¿Eliminar la cuenta del alumno "${alumno.nombre}" (${alumno.usuario})?`)) return;
@@ -169,9 +173,10 @@ function renderizarEstudiantesAdmin() {
         const insigniaRol = esAdmin
             ? '<span class="badge" style="background-color:#8a1423; margin-left:6px;">Admin</span>'
             : '';
+        const idArg = typeof est.id === 'number' ? est.id : `'${esc(est.id)}'`;
         const botonRol = esAdmin
-            ? `<button type="button" class="boton-secundario" onclick="cambiarRolCuenta(${est.id}, 'estudiante')">⬇️ Quitar Admin</button>`
-            : `<button type="button" class="boton-editar-curso" onclick="cambiarRolCuenta(${est.id}, 'admin')">⭐ Hacer Admin</button>`;
+            ? `<button type="button" class="boton-secundario" onclick="cambiarRolCuenta(${idArg}, 'estudiante')">⬇️ Quitar Admin</button>`
+            : `<button type="button" class="boton-editar-curso" onclick="cambiarRolCuenta(${idArg}, 'admin')">⭐ Hacer Admin</button>`;
 
         return `
             <tr>
@@ -182,7 +187,7 @@ function renderizarEstudiantesAdmin() {
                 <td>
                     <div class="grupo-botones-tabla">
                         ${botonRol}
-                        <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${est.id})">🗑️ Eliminar</button>
+                        <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${idArg})">🗑️ Eliminar</button>
                     </div>
                 </td>
             </tr>
