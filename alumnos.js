@@ -138,7 +138,7 @@ async function eliminarCuentaEstudiante(id) {
     const alumno = listaEstudiantes.find(e => mismoId(e.id, id));
     if (!alumno) return;
 
-    if (!confirm(`¿Eliminar la cuenta del alumno "${alumno.nombre}" (${alumno.usuario})?`)) return;
+    if (!confirm(`¿Eliminar la cuenta de "${alumno.nombre}" (${alumno.usuario})?`)) return;
 
     try {
         const sb = obtenerClienteEstudiantes();
@@ -153,40 +153,36 @@ async function eliminarCuentaEstudiante(id) {
         renderizarEstudiantesAdmin();
         renderizarMonitoreoAlumnos();
     } catch (err) {
-        console.error('Error al eliminar estudiante en Supabase:', err);
-        alert('No se pudo eliminar el estudiante: ' + (err.message || err));
+        console.error('Error al eliminar cuenta en Supabase:', err);
+        alert('No se pudo eliminar la cuenta: ' + (err.message || err));
     }
 }
 
+// Tabla superior: muestra ÚNICAMENTE estudiantes (los admins pasan directo al monitoreo protegido)
 function renderizarEstudiantesAdmin() {
     const tbody = document.getElementById('lista-estudiantes');
     if (!tbody) return;
 
-    if (listaEstudiantes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No hay cuentas registradas.</td></tr>';
+    const soloEstudiantes = listaEstudiantes.filter(est => est.rol !== 'admin');
+
+    if (soloEstudiantes.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">No hay estudiantes pendientes o activos en esta vista (los administradores figuran en el monitoreo protegido).</td></tr>';
         renderizarMonitoreoAlumnos();
         return;
     }
 
-    tbody.innerHTML = listaEstudiantes.map(est => {
-        const esAdmin = est.rol === 'admin';
-        const insigniaRol = esAdmin
-            ? '<span class="badge" style="background-color:#8a1423; margin-left:6px;">Admin</span>'
-            : '';
+    tbody.innerHTML = soloEstudiantes.map(est => {
         const idArg = typeof est.id === 'number' ? est.id : `'${esc(est.id)}'`;
-        const botonRol = esAdmin
-            ? `<button type="button" class="boton-secundario" onclick="cambiarRolCuenta(${idArg}, 'estudiante')">⬇️ Quitar Admin</button>`
-            : `<button type="button" class="boton-editar-curso" onclick="cambiarRolCuenta(${idArg}, 'admin')">⭐ Hacer Admin</button>`;
 
         return `
             <tr>
-                <td><strong>${esc(est.nombre)}</strong>${insigniaRol}</td>
+                <td><strong>${esc(est.nombre)}</strong></td>
                 <td>${esc(est.correo || '-')}</td>
                 <td>${esc(est.usuario)}</td>
                 <td><code>${esc(est.password)}</code></td>
                 <td>
                     <div class="grupo-botones-tabla">
-                        ${botonRol}
+                        <button type="button" class="boton-editar-curso" onclick="cambiarRolCuenta(${idArg}, 'admin')">⭐ Hacer Admin</button>
                         <button type="button" class="boton-eliminar" onclick="eliminarCuentaEstudiante(${idArg})">🗑️ Eliminar</button>
                     </div>
                 </td>
@@ -198,7 +194,7 @@ function renderizarEstudiantesAdmin() {
 }
 
 // =========================================================
-// MONITOREO PROTEGIDO POR CONTRASEÑA
+// MONITOREO PROTEGIDO POR CONTRASEÑA (ESTUDIANTES + ADMINS)
 // =========================================================
 async function verificarClaveMonitoreo(evento) {
     evento.preventDefault();
@@ -257,13 +253,24 @@ function renderizarMonitoreoAlumnos() {
         return;
     }
 
-    tbody.innerHTML = listaEstudiantes.map((est, index) => `
-        <tr>
-            <td>${index + 1}</td>
-            <td><strong>${esc(est.nombre)}</strong> (${est.rol === 'admin' ? 'Admin' : 'Estudiante'})</td>
-            <td>${esc(est.correo || '-')}</td>
-            <td><code>${esc(est.usuario)}</code></td>
-            <td><code>${esc(est.password)}</code></td>
-        </tr>
-    `).join('');
+    tbody.innerHTML = listaEstudiantes.map((est, index) => {
+        const esAdmin = est.rol === 'admin';
+        const idArg = typeof est.id === 'number' ? est.id : `'${esc(est.id)}'`;
+        const insignia = esAdmin
+            ? '<span class="badge" style="background-color:#8a1423; margin-left:6px;">Admin</span>'
+            : '<span class="badge" style="background-color:#555; margin-left:6px;">Estudiante</span>';
+        const accionExtra = esAdmin
+            ? `<div style="margin-top:6px;"><button type="button" class="boton-secundario" onclick="cambiarRolCuenta(${idArg}, 'estudiante')">⬇️ Quitar Admin</button></div>`
+            : '';
+
+        return `
+            <tr>
+                <td>${index + 1}</td>
+                <td><strong>${esc(est.nombre)}</strong>${insignia}${accionExtra}</td>
+                <td>${esc(est.correo || '-')}</td>
+                <td><code>${esc(est.usuario)}</code></td>
+                <td><code>${esc(est.password)}</code></td>
+            </tr>
+        `;
+    }).join('');
 }
