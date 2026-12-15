@@ -577,7 +577,9 @@ function renderizarBloquesContenido(curso) {
                         <span class="bloque-pdf-titulo">📄 ${esc(titulo)}</span>
                         <a href="${esc(bloque.url)}" target="_blank" rel="noopener noreferrer" class="boton-ver-pdf">↗ Abrir en pestaña nueva</a>
                     </div>
-                    <iframe src="${esc(bloque.url)}" class="bloque-pdf-iframe" title="${esc(titulo)}"></iframe>
+                    ${ES_DISPOSITIVO_MOVIL
+                        ? `<div class="bloque-pdf-movil" data-pdf-url="${esc(bloque.url)}"></div>`
+                        : `<iframe src="${esc(bloque.url)}" class="bloque-pdf-iframe" title="${esc(titulo)}"></iframe>`}
                 </div>`;
         }
 
@@ -603,6 +605,8 @@ function renderizarBloquesContenido(curso) {
             lienzo.innerHTML += contenidoHtml;
         }
     });
+
+    if (ES_DISPOSITIVO_MOVIL) activarVisoresPdfMovil(lienzo);
 }
 
 async function moverBloque(index, direccion) {
@@ -817,7 +821,17 @@ function verPdfCurso(idCurso) {
     }
 
     document.getElementById('titulo-pdf-actual').textContent = `${curso.nombre} — (${curso.nombrePdf || 'Documento.pdf'})`;
-    document.getElementById('iframe-pdf').src = curso.pdfUrl;
+    const iframePdf = document.getElementById('iframe-pdf');
+    const visorMovil = document.getElementById('visor-pdf-movil');
+    if (ES_DISPOSITIVO_MOVIL) {
+        iframePdf.classList.add('oculto');
+        iframePdf.src = '';
+        visorMovil.classList.remove('oculto');
+    } else {
+        visorMovil.classList.add('oculto');
+        iframePdf.classList.remove('oculto');
+        iframePdf.src = curso.pdfUrl;
+    }
 
     const linkNuevaPestana = document.getElementById('link-pdf-nueva-pestana');
     if (linkNuevaPestana) {
@@ -827,12 +841,18 @@ function verPdfCurso(idCurso) {
     cerrarEditorCurso();
     const visor = document.getElementById('contenedor-visor-pdf');
     visor.classList.remove('oculto');
+    if (ES_DISPOSITIVO_MOVIL) renderizarPdfEnContenedor(visorMovil, curso.pdfUrl);
     visor.scrollIntoView({ behavior: 'smooth' });
 }
 
 function cerrarVisorPDF() {
     document.getElementById('contenedor-visor-pdf').classList.add('oculto');
     document.getElementById('iframe-pdf').src = '';
+    const visorMovil = document.getElementById('visor-pdf-movil');
+    if (visorMovil) {
+        visorMovil.dataset.token = '';
+        visorMovil.innerHTML = '';
+    }
     const linkNuevaPestana = document.getElementById('link-pdf-nueva-pestana');
     if (linkNuevaPestana) {
         linkNuevaPestana.href = '#';
