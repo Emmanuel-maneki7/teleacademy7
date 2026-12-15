@@ -18,8 +18,35 @@ let carreraActualId = null;
 let seccionActual = 'seccion-cursos';
 let carreraEditandoId = null;
 
-let carreras = [];
+let carreras = [];      // solo las del apartado actual
+let todasCarreras = []; // todas (universitario + preuniversitario)
 let cursos = [];
+
+// Apartado actual: 'universitario' o 'preuniversitario'
+let nivelActual = 'universitario';
+const NOMBRES_NIVEL = { universitario: 'Universitario', preuniversitario: 'Preuniversitario' };
+
+function nivelDe(registro) {
+    return registro && registro.nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario';
+}
+
+// Deja en "carreras" y "profesores" solo lo del apartado actual
+function aplicarFiltroNivel() {
+    carreras = todasCarreras.filter(c => nivelDe(c) === nivelActual);
+    if (typeof todosProfesores !== 'undefined') {
+        profesores = todosProfesores.filter(p => nivelDe(p) === nivelActual);
+    }
+    if (!carreraActualId || !carreras.some(c => Number(c.id) === Number(carreraActualId))) {
+        carreraActualId = carreras.length ? Number(carreras[0].id) : null;
+    }
+}
+
+function avisoFaltaColumnaNivel(err) {
+    const msg = String(err?.message || err);
+    return /nivel/i.test(msg) && /column|schema cache/i.test(msg)
+        ? '\n\nFalta la columna "nivel" en Supabase. Ejecuta el script niveles.sql en el SQL Editor.'
+        : '';
+}
 
 function obtenerClientePrincipal() {
     return window.TeleAcademyCloud.getClient();
@@ -68,7 +95,7 @@ async function cargarDatosDesdeNube() {
         const sb = obtenerClientePrincipal();
 
         const [resCarreras, resCursos] = await Promise.all([
-            sb.from('carreras').select('id, nombre').order('id', { ascending: true }),
+            sb.from('carreras').select('*').order('id', { ascending: true }),
             sb.from('cursos')
                 .select('id, carrera_id, nombre, horario, profesor, tiene_pdf, nombre_pdf, pdf_url, contenido_bloques')
                 .order('id', { ascending: true })
@@ -77,7 +104,9 @@ async function cargarDatosDesdeNube() {
         if (resCarreras.error) throw resCarreras.error;
         if (resCursos.error) throw resCursos.error;
 
-        carreras = Array.isArray(resCarreras.data) ? resCarreras.data : [];
+        todasCarreras = Array.isArray(resCarreras.data)
+            ? resCarreras.data.map(c => ({ id: c.id, nombre: c.nombre || '', nivel: nivelDe(c) }))
+            : [];
         cursos = Array.isArray(resCursos.data) ? resCursos.data.map(normalizarCursoDesdeDb) : [];
 
         if (typeof cargarProfesoresDesdeNube === 'function') {
@@ -87,9 +116,7 @@ async function cargarDatosDesdeNube() {
             await cargarListaEstudiantes();
         }
 
-        if (!carreraActualId || !carreras.some(c => Number(c.id) === Number(carreraActualId))) {
-            carreraActualId = carreras.length ? Number(carreras[0].id) : null;
-        }
+        aplicarFiltroNivel();
     } catch (err) {
         console.error('Error al cargar datos desde Supabase:', err);
     }
@@ -103,20 +130,59 @@ function esc(texto) {
         .replace(/"/g, '&quot;');
 }
 
-async function ingresarComo(rol, nombreAlumno = '', idCuenta = null) {
+function actualizarCabeceraRol() {
+    const adminMode = rolActual === 'admin';
+    const etiquetaRol = document.getElementById('etiqueta-rol');
+    etiquetaRol.textContent = adminMode
+        ? `Modo: Fundador${nombreAlumnoActual ? ` (${nombreAlumnoActual})` : ''}`
+        : `${NOMBRES_NIVEL[nivelActual]}: ${nombreAlumnoActual}`;
+    etiquetaRol.classList.toggle('rol-admin', adminMode);
+    etiquetaRol.classList.toggle('rol-estudiante', !adminMode);
+
+    // Selector de apartado: solo lo ve el administrador
+    document.getElementById('selector-nivel').classList.toggle('oculto', !adminMode);
+    document.getElementById('btn-nivel-universitario').classList.toggle('activo', nivelActual === 'universitario');
+    document.getElementById('btn-nivel-preuniversitario').classList.toggle('activo', nivelActual === 'preuniversitario');
+
+    const descCursos = document.getElementById('desc-seccion-cursos');
+    if (descCursos) {
+        descCursos.textContent = `Apartado ${NOMBRES_NIVEL[nivelActual]}: consulta las materias programadas y accede al material de estudio.`;
+    }
+}
+
+// El administrador cambia entre Universitario y Preuniversitario
+function cambiarNivel(nivel) {
+    if (rolActual !== 'admin' || nivel === nivelActual) return;
+    nivelActual = nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario';
+    carreraActualId = null;
+    filtroBusquedaCursos = '';
+    const inputBuscador = document.getElementById('buscador-cursos');
+    if (inputBuscador) inputBuscador.value = '';
+
+    aplicarFiltroNivel();
+    actualizarCabeceraRol();
+    configurarVistaProfesores();
+    cerrarVisorPDF();
+    cerrarEditorCurso();
+    cerrarModalEditarCurso();
+    renderizarEstudiantesAdmin();
+    if (typeof renderizarTarjetasAdmin === 'function') renderizarTarjetasAdmin();
+
+    cambiarSeccion(seccionActual === 'seccion-tarjeta' ? 'seccion-cursos' : seccionActual);
+    actualizarInterfaz();
+}
+
+async function ingresarComo(rol, nombreAlumno = '', idCuenta = null, nivel = 'universitario') {
     rolActual = rol;
     nombreAlumnoActual = nombreAlumno;
     idCuentaActual = idCuenta;
+    nivelActual = nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario';
+    carreraActualId = null;
     document.getElementById('pantalla-inicio').classList.add('oculto');
     document.getElementById('panel-principal').classList.remove('oculto');
 
     const adminMode = rol === 'admin';
-    const etiquetaRol = document.getElementById('etiqueta-rol');
-    etiquetaRol.textContent = adminMode
-        ? `Modo: Fundador${nombreAlumno ? ` (${nombreAlumno})` : ''}`
-        : `Estudiante: ${nombreAlumno}`;
-    etiquetaRol.classList.toggle('rol-admin', adminMode);
-    etiquetaRol.classList.toggle('rol-estudiante', !adminMode);
+    actualizarCabeceraRol();
 
     if (!adminMode && typeof bloquearMonitoreoAlumnos === 'function') {
         bloquearMonitoreoAlumnos();
@@ -135,7 +201,7 @@ async function ingresarComo(rol, nombreAlumno = '', idCuenta = null) {
     cerrarEditorCurso();
     cerrarModalEditarCurso();
 
-    carreraActualId = carreras.length ? Number(carreras[0].id) : null;
+    aplicarFiltroNivel();
     cambiarSeccion('seccion-cursos');
     actualizarInterfaz();
 }
@@ -155,7 +221,10 @@ function cerrarSesion() {
     cerrarModalBloque();
     cerrarModalEditarCurso();
     document.getElementById('panel-principal').classList.add('oculto');
+    document.getElementById('selector-nivel').classList.add('oculto');
     document.getElementById('pantalla-inicio').classList.remove('oculto');
+    nivelActual = 'universitario';
+    if (typeof volverAElegirAcceso === 'function') volverAElegirAcceso();
 }
 
 function cambiarSeccion(idSeccion) {
@@ -254,7 +323,7 @@ async function guardarCarrera(e) {
         } else {
             const { data, error } = await sb
                 .from('carreras')
-                .insert([{ nombre }])
+                .insert([{ nombre, nivel: nivelActual }])
                 .select('id')
                 .single();
             if (error) throw error;
@@ -267,7 +336,7 @@ async function guardarCarrera(e) {
         actualizarInterfaz();
     } catch (err) {
         console.error('Error al guardar carrera en Supabase:', err);
-        alert('No se pudo guardar la pestaña: ' + (err.message || err));
+        alert('No se pudo guardar la pestaña: ' + (err.message || err) + avisoFaltaColumnaNivel(err));
     }
 }
 
@@ -949,7 +1018,8 @@ function guardarSesion() {
         nombreAlumno: nombreAlumnoActual,
         idCuenta: idCuentaActual,
         carreraId: carreraActualId,
-        seccion: seccionActual
+        seccion: seccionActual,
+        nivel: nivelActual
     }));
 }
 
@@ -965,17 +1035,12 @@ async function restaurarSesion() {
     rolActual = datos.rol;
     nombreAlumnoActual = datos.nombreAlumno || '';
     idCuentaActual = datos.idCuenta ?? null;
+    nivelActual = datos.nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario';
 
     document.getElementById('pantalla-inicio').classList.add('oculto');
     document.getElementById('panel-principal').classList.remove('oculto');
 
     const adminMode = rolActual === 'admin';
-    const etiquetaRol = document.getElementById('etiqueta-rol');
-    etiquetaRol.textContent = adminMode
-        ? `Modo: Fundador${nombreAlumnoActual ? ` (${nombreAlumnoActual})` : ''}`
-        : `Estudiante: ${nombreAlumnoActual}`;
-    etiquetaRol.classList.toggle('rol-admin', adminMode);
-    etiquetaRol.classList.toggle('rol-estudiante', !adminMode);
 
     if (datos.carreraId !== null && datos.carreraId !== undefined) {
         carreraActualId = Number(datos.carreraId);
@@ -983,14 +1048,20 @@ async function restaurarSesion() {
 
     await cargarDatosDesdeNube();
 
+    // Un estudiante siempre queda en el apartado de su propia cuenta
+    if (!adminMode && idCuentaActual !== null && typeof listaEstudiantes !== 'undefined') {
+        const yo = listaEstudiantes.find(e => String(e.id) === String(idCuentaActual));
+        if (yo) {
+            nivelActual = nivelDe(yo);
+            aplicarFiltroNivel();
+        }
+    }
+    actualizarCabeceraRol();
+
     configurarVistaProfesores();
     if (adminMode) {
         renderizarEstudiantesAdmin();
         if (typeof actualizarVistaMonitoreo === 'function') actualizarVistaMonitoreo();
-    }
-
-    if (!carreraActualId || !carreras.some(c => Number(c.id) === Number(carreraActualId))) {
-        carreraActualId = carreras.length ? Number(carreras[0].id) : null;
     }
 
     let seccion = datos.seccion || 'seccion-cursos';

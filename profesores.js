@@ -2,7 +2,8 @@
 // MÓDULO DE PROFESORES - SUPABASE (public.profesores + bucket imagenes)
 // =========================================================
 
-let profesores = [];
+let profesores = [];       // solo los del apartado actual
+let todosProfesores = [];  // todos (universitario + preuniversitario)
 
 function obtenerClienteProfesores() {
     return window.TeleAcademyCloud.getClient();
@@ -13,24 +14,28 @@ async function cargarProfesoresDesdeNube() {
         const sb = obtenerClienteProfesores();
         const { data, error } = await sb
             .from('profesores')
-            .select('id, nombre, especialidad, descripcion, foto_url')
+            .select('*')
             .order('id', { ascending: true });
 
         if (error) throw error;
 
-        profesores = Array.isArray(data)
+        todosProfesores = Array.isArray(data)
             ? data.map(p => ({
                 id: p.id,
                 nombre: p.nombre || '',
                 especialidad: p.especialidad || '',
                 descripcion: p.descripcion || '',
-                foto: p.foto_url || 'images/logo1.jpg'
+                foto: p.foto_url || 'images/logo1.jpg',
+                nivel: p.nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario'
             }))
             : [];
     } catch (err) {
         console.error('Error al cargar profesores desde Supabase:', err);
-        profesores = [];
+        todosProfesores = [];
     }
+
+    const nivel = typeof nivelActual !== 'undefined' ? nivelActual : 'universitario';
+    profesores = todosProfesores.filter(p => p.nivel === nivel);
 
     return profesores;
 }
@@ -38,7 +43,8 @@ async function cargarProfesoresDesdeNube() {
 function configurarVistaProfesores() {
     const adminMode = rolActual === 'admin';
     document.getElementById('formulario-profesor-box').classList.toggle('oculto', !adminMode);
-    document.getElementById('titulo-seccion-profesores').textContent = adminMode ? 'Gestión de la Plana Docente' : 'Plana Docente';
+    const apartado = typeof nivelActual !== 'undefined' ? ` — ${NOMBRES_NIVEL[nivelActual]}` : '';
+    document.getElementById('titulo-seccion-profesores').textContent = (adminMode ? 'Gestión de la Plana Docente' : 'Plana Docente') + apartado;
 }
 
 async function agregarProfesor(e) {
@@ -65,7 +71,8 @@ async function agregarProfesor(e) {
                 nombre,
                 especialidad,
                 descripcion,
-                foto_url: subida.publicUrl || 'images/logo1.jpg'
+                foto_url: subida.publicUrl || 'images/logo1.jpg',
+                nivel: nivelActual
             }]);
 
         if (error) throw error;
@@ -75,7 +82,7 @@ async function agregarProfesor(e) {
         actualizarInterfaz();
     } catch (err) {
         console.error('Error al guardar profesor en Supabase:', err);
-        alert('No se pudo guardar el profesor: ' + (err.message || err));
+        alert('No se pudo guardar el profesor: ' + (err.message || err) + avisoFaltaColumnaNivel(err));
     }
 }
 

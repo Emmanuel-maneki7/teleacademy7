@@ -15,7 +15,31 @@
             <h1>TeleAcademy</h1>
             <p class="subtitulo">Sistema de Gestión Académica en Telecomunicaciones</p>
             
-            <form id="form-login" onsubmit="procesarLogin(event)">
+            <!-- PASO 1: ELEGIR TIPO DE ACCESO -->
+            <div id="paso-elegir-acceso">
+                <p class="texto-elegir-acceso">¿Cómo deseas ingresar?</p>
+                <div class="opciones-acceso">
+                    <button type="button" class="opcion-acceso" onclick="elegirTipoAcceso('preuniversitario')">
+                        <span class="opcion-icono">📘</span>
+                        <span class="opcion-texto"><strong>Preuniversitario</strong><small>Alumnos de la academia preuniversitaria</small></span>
+                    </button>
+                    <button type="button" class="opcion-acceso" onclick="elegirTipoAcceso('universitario')">
+                        <span class="opcion-icono">🎓</span>
+                        <span class="opcion-texto"><strong>Universitario</strong><small>Alumnos de carreras universitarias</small></span>
+                    </button>
+                    <button type="button" class="opcion-acceso" onclick="elegirTipoAcceso('admin')">
+                        <span class="opcion-icono">🛡️</span>
+                        <span class="opcion-texto"><strong>Administrador</strong><small>Gestión de ambos apartados</small></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- PASO 2: INICIAR SESIÓN -->
+            <form id="form-login" class="oculto" onsubmit="procesarLogin(event)">
+                <div class="cabecera-form-login">
+                    <button type="button" class="boton-volver-acceso" onclick="volverAElegirAcceso()">← Volver</button>
+                    <span id="etiqueta-tipo-acceso" class="etiqueta-tipo-acceso">Acceso</span>
+                </div>
                 <div class="campo-login">
                     <label for="usuario-login">Correo o Usuario:</label>
                     <input type="text" id="usuario-login" placeholder="Ingresa tu correo o usuario" required>
@@ -45,6 +69,12 @@
         </header>
 
         <!-- Las pestañas (carreras + fijas) se generan desde java.js -->
+        <div id="selector-nivel" class="selector-nivel oculto">
+            <span class="selector-nivel-texto">Apartado:</span>
+            <button type="button" id="btn-nivel-universitario" class="boton-nivel" onclick="cambiarNivel('universitario')">🎓 Universitario</button>
+            <button type="button" id="btn-nivel-preuniversitario" class="boton-nivel" onclick="cambiarNivel('preuniversitario')">📘 Preuniversitario</button>
+        </div>
+
         <nav id="navegacion">
             <ul id="lista-pestanas"></ul>
         </nav>
@@ -195,7 +225,7 @@
 
             <!-- SECCIÓN: GESTIÓN Y MONITOREO DE ALUMNOS (SOLO FUNDADOR / ADMIN) -->
             <section id="seccion-estudiantes" class="panel-seccion oculto">
-                <h3>Gestión de Cuentas de Estudiantes</h3>
+                <h3 id="titulo-gestion-alumnos">Gestión de Cuentas de Estudiantes</h3>
                 <p class="descripcion-seccion">Creación, eliminación y monitoreo de accesos para alumnos.</p>
 
                 <div class="caja-formulario">

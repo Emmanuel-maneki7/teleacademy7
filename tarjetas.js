@@ -10,7 +10,8 @@ let filtroTarjetas = '';
 // ---------- Utilidades ----------
 function nombreCarreraPorId(id) {
     if (id === null || id === undefined || id === '') return '';
-    const c = (typeof carreras !== 'undefined' ? carreras : []).find(x => Number(x.id) === Number(id));
+    const lista = typeof todasCarreras !== 'undefined' && todasCarreras.length ? todasCarreras : (typeof carreras !== 'undefined' ? carreras : []);
+    const c = lista.find(x => Number(x.id) === Number(id));
     return c ? c.nombre : '';
 }
 
@@ -59,7 +60,7 @@ function htmlTarjetaEstudiante(est) {
                     <strong>TeleAcademy</strong>
                     <span>Instituto de Telecomunicaciones</span>
                 </div>
-                <span class="te-tipo">ESTUDIANTE</span>
+                <span class="te-tipo">ESTUDIANTE<span class="te-nivel">${est.nivel === 'preuniversitario' ? 'PREUNIVERSITARIO' : 'UNIVERSITARIO'}</span></span>
             </div>
             <div class="te-cuerpo">
                 ${foto}
@@ -91,7 +92,7 @@ function renderizarTarjetasAdmin() {
     const tbody = document.getElementById('lista-tarjetas');
     if (!tbody || rolActual !== 'admin') return;
 
-    const alumnos = listaEstudiantes.filter(e => e.rol !== 'admin');
+    const alumnos = alumnosDelNivelActual();
     const visibles = filtroTarjetas
         ? alumnos.filter(e =>
             [e.nombre, e.correo, e.codigo, nombreCarreraPorId(e.carreraId)]

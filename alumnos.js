@@ -38,7 +38,9 @@ async function cargarListaEstudiantes() {
                 carreraId: est.carrera_id ?? null,
                 ciclo: est.ciclo || '',
                 fotoUrl: est.foto_url || '',
-                vigencia: est.vigencia || null
+                vigencia: est.vigencia || null,
+                // Apartado del alumno: 'universitario' (por defecto) o 'preuniversitario'
+                nivel: est.nivel === 'preuniversitario' ? 'preuniversitario' : 'universitario'
             }))
             : [];
     } catch (err) {
@@ -47,6 +49,12 @@ async function cargarListaEstudiantes() {
     }
 
     return listaEstudiantes;
+}
+
+// Alumnos (no admins) del apartado que el administrador tiene abierto
+function alumnosDelNivelActual() {
+    const nivel = typeof nivelActual !== 'undefined' ? nivelActual : 'universitario';
+    return listaEstudiantes.filter(e => e.rol !== 'admin' && e.nivel === nivel);
 }
 
 async function buscarAlumno(identificador, password) {
@@ -97,7 +105,8 @@ async function crearCuentaEstudiante(evento) {
                 correo: correoLimpio,
                 usuario,
                 password,
-                rol: 'estudiante'
+                rol: 'estudiante',
+                nivel: nivelActual
             }]);
 
         if (error) throw error;
@@ -106,10 +115,10 @@ async function crearCuentaEstudiante(evento) {
         await cargarListaEstudiantes();
         renderizarEstudiantesAdmin();
         renderizarMonitoreoAlumnos();
-        alert(`Cuenta creada para ${nombre}.`);
+        alert(`Cuenta creada para ${nombre} (${NOMBRES_NIVEL[nivelActual]}).`);
     } catch (err) {
         console.error('Error al crear estudiante en Supabase:', err);
-        alert('No se pudo crear la cuenta del estudiante: ' + (err.message || err));
+        alert('No se pudo crear la cuenta del estudiante: ' + (err.message || err) + avisoFaltaColumnaNivel(err));
     }
 }
 
@@ -169,10 +178,13 @@ function renderizarEstudiantesAdmin() {
     const tbody = document.getElementById('lista-estudiantes');
     if (!tbody) return;
 
-    const soloEstudiantes = listaEstudiantes.filter(est => est.rol !== 'admin');
+    const soloEstudiantes = alumnosDelNivelActual();
+
+    const tituloGestion = document.getElementById('titulo-gestion-alumnos');
+    if (tituloGestion) tituloGestion.textContent = `Gestión de Cuentas de Estudiantes — ${NOMBRES_NIVEL[nivelActual]}`;
 
     if (soloEstudiantes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No hay estudiantes pendientes o activos en esta vista (los administradores figuran en el monitoreo protegido).</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5">No hay estudiantes del apartado ${NOMBRES_NIVEL[nivelActual]} (los administradores figuran en el monitoreo protegido).</td></tr>`;
         renderizarMonitoreoAlumnos();
         if (typeof renderizarTarjetasAdmin === 'function') renderizarTarjetasAdmin();
         return;
@@ -256,12 +268,14 @@ function renderizarMonitoreoAlumnos() {
     const tbody = document.getElementById('tabla-monitoreo-alumnos');
     if (!tbody || !monitoreoDesbloqueado) return;
 
-    if (listaEstudiantes.length === 0) {
+    const visibles = listaEstudiantes.filter(e => e.rol === 'admin' || e.nivel === nivelActual);
+
+    if (visibles.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5">No hay cuentas registradas para monitorear.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = listaEstudiantes.map((est, index) => {
+    tbody.innerHTML = visibles.map((est, index) => {
         const esAdmin = est.rol === 'admin';
         const idArg = typeof est.id === 'number' ? est.id : `'${esc(est.id)}'`;
         const insignia = esAdmin

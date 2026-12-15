@@ -595,3 +595,39 @@ body.modo-oscuro .estado-chip.pendiente { color: #f5b74a; }
 
     .caja-login { padding: 28px 20px; }
 }
+
+
+/* ---------- ELECCIÓN DE ACCESO (Preuniversitario / Universitario / Administrador) ---------- */
+.texto-elegir-acceso { font-weight: 600; color: var(--text); margin-bottom: 14px; }
+.opciones-acceso { display: flex; flex-direction: column; gap: 10px; }
+.opcion-acceso {
+    display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px;
+    background-color: var(--surface-2); color: var(--text); text-align: left; cursor: pointer;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font-family: inherit; transition: border-color .2s, transform .15s, background-color .2s;
+}
+.opcion-acceso:hover { border-color: var(--accent); background-color: var(--accent-soft); transform: translateY(-1px); }
+.opcion-icono { font-size: 26px; line-height: 1; }
+.opcion-texto { display: flex; flex-direction: column; gap: 2px; }
+.opcion-texto strong { color: var(--heading); font-size: 15.5px; }
+.opcion-texto small { color: var(--muted); font-size: 12.5px; }
+.cabecera-form-login { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
+.boton-volver-acceso { background: none; border: none; color: var(--accent-text); font-weight: 600; cursor: pointer; font-family: inherit; font-size: 13.5px; padding: 4px 0; }
+.boton-volver-acceso:hover { text-decoration: underline; }
+.etiqueta-tipo-acceso { background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 700; }
+
+/* ---------- SELECTOR DE APARTADO (solo admin) ---------- */
+.selector-nivel {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
+    padding: 10px 16px; background-color: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.selector-nivel.oculto { display: none; }
+.selector-nivel-texto { font-weight: 700; color: var(--muted); font-size: 13.5px; }
+.boton-nivel {
+    padding: 7px 16px; border-radius: 999px; cursor: pointer; font-family: inherit; font-weight: 600; font-size: 13.5px;
+    background-color: var(--surface); color: var(--text); border: 1px solid var(--border);
+    transition: background-color .2s, border-color .2s;
+}
+.boton-nivel:hover { border-color: var(--accent); }
+.boton-nivel.activo { background-color: var(--btn-primary); color: #fff; border-color: var(--btn-primary); }
+.te-nivel { display: block; font-size: 10.5px; letter-spacing: .5px; opacity: .85; }
