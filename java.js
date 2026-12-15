@@ -569,6 +569,16 @@ function renderizarBloquesContenido(curso) {
                 <div class="bloque-render-image-container">
                     <img src="${esc(bloque.url)}" alt="Imagen de estudio" class="bloque-render-image">
                 </div>`;
+        } else if (bloque.tipo === 'pdf') {
+            const titulo = bloque.titulo || bloque.nombre || 'Documento PDF';
+            contenidoHtml = `
+                <div class="bloque-render-pdf">
+                    <div class="bloque-pdf-cabecera">
+                        <span class="bloque-pdf-titulo">📄 ${esc(titulo)}</span>
+                        <a href="${esc(bloque.url)}" target="_blank" rel="noopener noreferrer" class="boton-ver-pdf">↗ Abrir en pestaña nueva</a>
+                    </div>
+                    <iframe src="${esc(bloque.url)}" class="bloque-pdf-iframe" title="${esc(titulo)}"></iframe>
+                </div>`;
         }
 
         if (adminMode) {
@@ -584,7 +594,7 @@ function renderizarBloquesContenido(curso) {
                     <div class="barra-acciones-bloque">
                         ${btnSubir}
                         ${btnBajar}
-                        ${bloque.tipo !== 'image' ? `<button type="button" class="boton-accion-bloq editar" onclick="editarBloque(${index})">Editar</button>` : ''}
+                        ${bloque.tipo !== 'image' && bloque.tipo !== 'pdf' ? `<button type="button" class="boton-accion-bloq editar" onclick="editarBloque(${index})">Editar</button>` : ''}
                         <button type="button" class="boton-accion-bloq eliminar" onclick="eliminarBloque(${index})">Eliminar</button>
                     </div>
                     ${contenidoHtml}
@@ -625,12 +635,14 @@ function abrirModalBloque(tipo, indice = null) {
     const campoSelectNivel = document.getElementById('campo-select-nivel');
     const campoTexto = document.getElementById('campo-texto-bloque');
     const campoImagen = document.getElementById('campo-imagen-bloque');
+    const campoPdf = document.getElementById('campo-pdf-bloque');
     const tituloModal = document.getElementById('modal-titulo-bloque');
     const labelInput = document.getElementById('label-input-bloque');
 
     document.getElementById('form-agregar-bloque').reset();
 
     const curso = cursos.find(c => Number(c.id) === Number(cursoActualEditandoId));
+    campoPdf.classList.add('oculto');
 
     if (tipo === 'heading') {
         tituloModal.textContent = indice !== null ? 'Editar Encabezado' : 'Agregar Encabezado';
@@ -658,6 +670,12 @@ function abrirModalBloque(tipo, indice = null) {
         campoSelectNivel.classList.add('oculto');
         campoTexto.classList.add('oculto');
         campoImagen.classList.remove('oculto');
+    } else if (tipo === 'pdf') {
+        tituloModal.textContent = 'Agregar Documento PDF';
+        campoSelectNivel.classList.add('oculto');
+        campoTexto.classList.add('oculto');
+        campoImagen.classList.add('oculto');
+        campoPdf.classList.remove('oculto');
     }
 
     modal.classList.remove('oculto');
@@ -718,6 +736,34 @@ async function guardarBloqueContenido(e) {
             await persistirBloquesCurso(curso);
             cerrarModalBloque();
             renderizarBloquesContenido(curso);
+        } else if (tipoBloqueActual === 'pdf') {
+            const inputPdf = document.getElementById('input-pdf-bloque');
+            if (inputPdf.files.length === 0) {
+                alert('Selecciona un archivo PDF.');
+                return;
+            }
+
+            const archivo = inputPdf.files[0];
+            if (archivo.type !== 'application/pdf' && !archivo.name.toLowerCase().endsWith('.pdf')) {
+                alert('El archivo debe ser un PDF.');
+                return;
+            }
+
+            const titulo = document.getElementById('input-titulo-pdf-bloque').value.trim();
+            const bucketPdfs = window.TeleAcademyCloud.buckets.pdfs;
+            const safeName = window.TeleAcademyCloud.sanitizeFileName(archivo.name);
+            const rutaPdf = `bloques/${curso.id}/${Date.now()}-${safeName}`;
+            const subida = await window.TeleAcademyCloud.uploadFile(bucketPdfs, rutaPdf, archivo);
+
+            curso.contenidoBloques.push({
+                tipo: 'pdf',
+                url: subida.publicUrl,
+                nombre: archivo.name,
+                titulo: titulo || archivo.name.replace(/\.pdf$/i, '')
+            });
+            await persistirBloquesCurso(curso);
+            cerrarModalBloque();
+            renderizarBloquesContenido(curso);
         }
     } catch (err) {
         console.error('Error al guardar bloque de contenido en Supabase:', err);
@@ -743,6 +789,11 @@ async function eliminarBloque(index) {
         if (eliminado?.tipo === 'image' && eliminado.url) {
             await window.TeleAcademyCloud.deleteFileByUrl(
                 window.TeleAcademyCloud.buckets.imagenes,
+                eliminado.url
+            );
+        } else if (eliminado?.tipo === 'pdf' && eliminado.url) {
+            await window.TeleAcademyCloud.deleteFileByUrl(
+                window.TeleAcademyCloud.buckets.pdfs,
                 eliminado.url
             );
         }

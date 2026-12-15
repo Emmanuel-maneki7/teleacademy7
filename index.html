@@ -151,6 +151,7 @@
                                 <button type="button" class="boton-bloque" onclick="abrirModalBloque('heading')">➕ Agregar Encabezado (H1, H2, H3)</button>
                                 <button type="button" class="boton-bloque" onclick="abrirModalBloque('paragraph')">➕ Agregar Párrafo</button>
                                 <button type="button" class="boton-bloque" onclick="abrirModalBloque('image')">➕ Agregar Imagen</button>
+                                <button type="button" class="boton-bloque" onclick="abrirModalBloque('pdf')">➕ Agregar PDF</button>
                             </div>
                         </div>
 
@@ -364,6 +365,13 @@
                         <div class="campo oculto" id="campo-imagen-bloque">
                             <label for="input-imagen-bloque">Seleccionar Imagen:</label>
                             <input type="file" id="input-imagen-bloque" accept="image/*">
+                        </div>
+
+                        <div class="campo oculto" id="campo-pdf-bloque">
+                            <label for="input-titulo-pdf-bloque">Título del documento (opcional):</label>
+                            <input type="text" id="input-titulo-pdf-bloque" placeholder="Ej.: Práctica 1 - Límites">
+                            <label for="input-pdf-bloque">Seleccionar PDF:</label>
+                            <input type="file" id="input-pdf-bloque" accept="application/pdf">
                         </div>
 
                         <div class="grupo-botones-modal">
